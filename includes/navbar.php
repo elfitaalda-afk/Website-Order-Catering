@@ -1,56 +1,85 @@
 <?php
-// Hitung jumlah jenis item di keranjang belanja
-$jumlah_keranjang = 0;
-if (isset($_SESSION['keranjang']) && is_array($_SESSION['keranjang'])) {
-    $jumlah_keranjang = count($_SESSION['keranjang']);
+$halaman_aktif = basename($_SERVER['PHP_SELF']);
+$total_keranjang = 0;
+
+if (!empty($_SESSION['keranjang']) && is_array($_SESSION['keranjang'])) {
+    foreach ($_SESSION['keranjang'] as $item) {
+        if (is_array($item)) {
+            $total_keranjang += (int) ($item['jumlah'] ?? ($item['qty'] ?? 1));
+        } else {
+            $total_keranjang += (int) $item;
+        }
+    }
 }
-
-$role_user = $_SESSION['role'] ?? 'tamu';
-$nama_user = $_SESSION['nama_lengkap'] ?? '';
 ?>
+<aside class="sidebar">
+    <div>
+        <div class="brand-box">
+            <div class="brand-flower" aria-hidden="true">
+                <svg viewBox="0 0 64 64" width="44" height="44">
+                    <circle cx="32" cy="14" r="10" fill="#F9A8D4" stroke="#1E293B" stroke-width="2.5"/>
+                    <circle cx="48" cy="24" r="10" fill="#F9A8D4" stroke="#1E293B" stroke-width="2.5"/>
+                    <circle cx="44" cy="43" r="10" fill="#F9A8D4" stroke="#1E293B" stroke-width="2.5"/>
+                    <circle cx="20" cy="43" r="10" fill="#F9A8D4" stroke="#1E293B" stroke-width="2.5"/>
+                    <circle cx="16" cy="24" r="10" fill="#F9A8D4" stroke="#1E293B" stroke-width="2.5"/>
+                    <circle cx="32" cy="31" r="9" fill="#FDE047" stroke="#1E293B" stroke-width="2.5"/>
+                </svg>
+            </div>
+            <div class="brand-title">
+                <span>Aldaura</span>
+                <span>Space</span>
+            </div>
+        </div>
 
-<nav class="navbar">
-    <div class="container navbar-container">
-        <a href="<?= ($role_user === 'admin') ? BASE_URL . '/admin/dashboard.php' : BASE_URL . '/index.php'; ?>" class="navbar-brand">
-            🍱 <span>Njam Njam Kitchen</span>
-        </a>
+        <nav class="nav-list">
+            <a href="<?php echo BASE_URL; ?>/index.php" class="nav-item <?php echo ($halaman_aktif === 'index.php') ? 'active' : ''; ?>">
+                <span class="nav-icon">🏠</span>
+                <span>Beranda<?php echo ($halaman_aktif === 'index.php') ? ' (Aktif)' : ''; ?></span>
+            </a>
 
-        <button class="navbar-toggle" id="navbarToggle" aria-label="Buka Menu">☰</button>
+            <a href="<?php echo BASE_URL; ?>/pelanggan/keranjang.php" class="nav-item <?php echo ($halaman_aktif === 'keranjang.php' || $halaman_aktif === 'checkout.php') ? 'active' : ''; ?>">
+                <span class="nav-icon">🛒</span>
+                <span>Keranjang</span>
+                <?php if ($total_keranjang > 0): ?>
+                    <span class="badge-count"><?php echo $total_keranjang; ?></span>
+                <?php endif; ?>
+            </a>
 
-        <ul class="navbar-menu" id="navbarMenu">
-            <?php if ($role_user === 'admin') : ?>
-                <!-- Menu Navigasi Admin -->
-                <li><a href="<?= BASE_URL; ?>/admin/dashboard.php">Dashboard</a></li>
-                <li><a href="<?= BASE_URL; ?>/admin/pesanan.php">Pesanan</a></li>
-                <li><a href="<?= BASE_URL; ?>/admin/menu.php">Menu</a></li>
-                <li><a href="<?= BASE_URL; ?>/admin/laporan.php">Laporan</a></li>
-                <li><a href="<?= BASE_URL; ?>/admin/ulasan.php">Ulasan</a></li>
-                <li><a href="<?= BASE_URL; ?>/admin/profil_toko.php">Profil Toko</a></li>
-                <li><a href="<?= BASE_URL; ?>/logout.php" class="btn-nav-logout" onclick="return confirm('Yakin ingin keluar dari akun Admin?')">Keluar</a></li>
+            <a href="<?php echo BASE_URL; ?>/pelanggan/pesanan_saya.php" class="nav-item <?php echo ($halaman_aktif === 'pesanan_saya.php' || $halaman_aktif === 'detail_pesanan.php' || $halaman_aktif === 'beri_ulasan.php') ? 'active' : ''; ?>">
+                <span class="nav-icon">📦</span>
+                <span>Pesanan Saya</span>
+            </a>
 
-            <?php elseif ($role_user === 'pelanggan') : ?>
-                <!-- Menu Navigasi Pelanggan -->
-                <li><a href="<?= BASE_URL; ?>/index.php">Beranda & Menu</a></li>
-                <li>
-                    <a href="<?= BASE_URL; ?>/pelanggan/keranjang.php" class="nav-cart-link">
-                        Keranjang 
-                        <?php if ($jumlah_keranjang > 0) : ?>
-                            <span class="badge-cart"><?= $jumlah_keranjang; ?></span>
-                        <?php endif; ?>
-                    </a>
-                </li>
-                <li><a href="<?= BASE_URL; ?>/pelanggan/pesanan_saya.php">Pesanan Saya</a></li>
-                <li class="nav-user-info">Halo, <strong><?= htmlspecialchars(explode(' ', $nama_user)[0]); ?></strong></li>
-                <li><a href="<?= BASE_URL; ?>/logout.php" class="btn-nav-logout" onclick="return confirm('Yakin ingin keluar?')">Keluar</a></li>
+            <a href="<?php echo BASE_URL; ?>/index.php#lokasi-dapur" class="nav-item" onclick="if(typeof sorotLokasiDapur === 'function'){ sorotLokasiDapur(); }">
+                <span class="nav-icon">📍</span>
+                <span class="nav-text-stack">
+                    <strong>Lokasi Dapur</strong>
+                    <small>(Aktif &amp; Jelas)</small>
+                </span>
+            </a>
 
-            <?php else : ?>
-                <!-- Menu Navigasi Pengunjung (Belum Login) -->
-                <li><a href="<?= BASE_URL; ?>/index.php">Beranda</a></li>
-                <li><a href="<?= BASE_URL; ?>/index.php#katalog-menu">Katalog Menu</a></li>
-                <li><a href="<?= BASE_URL; ?>/index.php#ulasan-pelanggan">Ulasan</a></li>
-                <li><a href="<?= BASE_URL; ?>/login.php" class="btn-nav-login">Masuk</a></li>
-                <li><a href="<?= BASE_URL; ?>/register.php" class="btn-nav-register">Daftar</a></li>
-            <?php endif; ?>
-        </ul>
+            <a href="<?php echo BASE_URL; ?>/pelanggan/pesanan_saya.php" class="nav-item">
+                <span class="nav-icon">📅</span>
+                <span>Jadwal</span>
+            </a>
+
+            <a href="<?php echo BASE_URL; ?>/pelanggan/profil.php" class="nav-item <?php echo ($halaman_aktif === 'profil.php') ? 'active' : ''; ?>">
+                <span class="nav-icon">👤</span>
+                <span>Profil</span>
+            </a>
+        </nav>
     </div>
-</nav>
+
+    <?php if (isset($_SESSION['user_id'])): ?>
+        <a href="<?php echo BASE_URL; ?>/logout.php" class="btn-keluar">
+            <span>🚪</span>
+            <span>Keluar</span>
+        </a>
+    <?php else: ?>
+        <a href="<?php echo BASE_URL; ?>/login.php" class="btn-keluar">
+            <span>🔑</span>
+            <span>Masuk</span>
+        </a>
+    <?php endif; ?>
+</aside>
+<main class="main-content">
