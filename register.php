@@ -1,5 +1,8 @@
 <?php
 require_once 'config/koneksi.php';
+if (file_exists('config/fungsi.php')) {
+    require_once 'config/fungsi.php';
+}
 
 if (isset($_SESSION['id_user'])) {
     header("Location: index.php");
@@ -79,7 +82,7 @@ include 'includes/navbar.php';
 ?>
 
 <div class="auth-wrapper" style="max-width: 480px;">
-    <div class="card" style="padding: 28px;">
+    <div class="card">
         <h1 class="auth-title">Buat Akun Pelanggan</h1>
         <p class="auth-subtitle">Daftar untuk mulai memesan katering di Njam Njam Kitchen.</p>
 

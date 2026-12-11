@@ -1,5 +1,8 @@
 <?php
 require_once 'config/koneksi.php';
+if (file_exists('config/fungsi.php')) {
+    require_once 'config/fungsi.php';
+}
 
 if (isset($_SESSION['id_user'])) {
     if (($_SESSION['role'] ?? '') === 'admin') {
@@ -53,7 +56,7 @@ include 'includes/navbar.php';
 ?>
 
 <div class="auth-wrapper">
-    <div class="card" style="padding: 28px;">
+    <div class="card">
         <h1 class="auth-title">Selamat Datang Kembali</h1>
         <p class="auth-subtitle">Masuk ke akun Njam Njam Kitchen Anda.</p>
 
