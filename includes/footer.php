@@ -1,6 +1,6 @@
-
-</main>
-    </div>
-    <script src="<?php echo BASE_URL; ?>/assets/js/script.js"></script>
+<?php if (isset($_SESSION['id_user'])): ?>
+    </main>
+</div>
+<?php endif; ?>
 </body>
 </html>

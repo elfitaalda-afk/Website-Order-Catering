@@ -61,7 +61,6 @@ if ($query_user && mysqli_num_rows($query_user) > 0) {
 
 $toko = getProfilToko($conn);
 $nama_toko   = !empty($toko['nama_toko']) ? $toko['nama_toko'] : 'Aldaura Space';
-$alamat_toko = !empty($toko['alamat_lengkap']) ? $toko['alamat_lengkap'] : 'Jl. Prof. Dr. Hamka, Air Tawar, Padang';
 $min_hari    = (int) ($toko['minimal_hari_pesan'] ?? 1);
 $kuota_hari  = (int) ($toko['kuota_porsi_harian'] ?? 100);
 $no_wa       = '6281234567890';
@@ -99,10 +98,10 @@ if ($query_menu && mysqli_num_rows($query_menu) > 0) {
             'nama_menu' => $row['nama_menu'],
             'kategori'  => $kat,
             'deskripsi' => $row['deskripsi'] ?? '',
-            'harga'     => (int) $row['harga_satuan'],
-            'min_porsi' => max(1, (int) $row['minimal_porsi']),
+            'harga'     => (int) ($row['harga_satuan'] ?? $row['harga'] ?? 0),
+            'min_porsi' => max(1, (int) ($row['minimal_porsi'] ?? 1)),
             'ikon'      => $ikon,
-            'gambar'    => $row['foto_menu'] ?? ''
+            'gambar'    => $row['foto_menu'] ?? ($row['gambar'] ?? '')
         ];
     }
 }
@@ -114,8 +113,7 @@ function formatHargaK($angka) {
     return 'Rp ' . number_format($angka, 0, ',', '.') . ' / porsi';
 }
 
-$link_wa   = "https://wa.me/" . $no_wa . "?text=" . urlencode("Halo " . $nama_toko . ", saya ingin konsultasi custom menu katering.");
-$link_maps = !empty($toko['link_google_maps']) ? $toko['link_google_maps'] : "https://www.google.com/maps/search/?api=1&query=" . urlencode($alamat_toko);
+$link_wa = "https://wa.me/" . $no_wa . "?text=" . urlencode("Halo " . $nama_toko . ", saya ingin konsultasi custom menu katering.");
 
 include 'includes/header.php';
 include 'includes/navbar.php';
@@ -168,21 +166,19 @@ include 'includes/navbar.php';
             $kat_lower = strtolower(trim($menu['kategori']));
             $is_prasmanan = strpos($kat_lower, 'prasmanan') !== false;
             $teks_harga = ($is_prasmanan ? 'Mulai ' : '') . formatHargaK($menu['harga']);
+            $url_foto_menu = '';
+            if (!empty($menu['gambar'])) {
+                if (file_exists('uploads/menu/' . $menu['gambar'])) {
+                    $url_foto_menu = BASE_URL . '/uploads/menu/' . $menu['gambar'];
+                } elseif (file_exists('assets/img/' . $menu['gambar'])) {
+                    $url_foto_menu = BASE_URL . '/assets/img/' . $menu['gambar'];
+                }
+            }
         ?>
         <article class="menu-card"
                  data-nama="<?php echo htmlspecialchars(strtolower($menu['nama_menu'] . ' ' . $menu['deskripsi'])); ?>"
                  data-kategori="<?php echo htmlspecialchars($kat_lower); ?>">
             <div class="menu-visual">
-                <?php
-                    $url_foto_menu = '';
-                    if (!empty($menu['gambar'])) {
-                        if (file_exists('uploads/menu/' . $menu['gambar'])) {
-                            $url_foto_menu = BASE_URL . '/uploads/menu/' . $menu['gambar'];
-                        } elseif (file_exists('assets/img/' . $menu['gambar'])) {
-                            $url_foto_menu = BASE_URL . '/assets/img/' . $menu['gambar'];
-                        }
-                    }
-                ?>
                 <?php if ($url_foto_menu !== ''): ?>
                     <img src="<?php echo htmlspecialchars($url_foto_menu); ?>" alt="<?php echo htmlspecialchars($menu['nama_menu']); ?>" class="menu-thumb">
                 <?php else: ?>
@@ -219,58 +215,17 @@ include 'includes/navbar.php';
     🍽️ Paket menu yang kamu cari belum ditemukan. Coba kata kunci atau kategori lain ya!
 </div>
 
-<section class="bottom-grid">
-    <div class="info-column">
-        <h2 class="section-heading">💬 Bantuan & Custom Menu</h2>
-        <div class="info-card">
-            <div class="info-icon-circle">👩‍🍳</div>
-            <div>
-                <p class="info-title">Butuh Paket Khusus Acara?</p>
-                <p class="info-sub">Konsultasi pilihan lauk, anggaran, atau jadwal pengiriman langsung dengan tim dapur.</p>
-                <a href="<?php echo htmlspecialchars($link_wa); ?>" target="_blank" rel="noopener" class="btn-wa">
-                    Hubungi WhatsApp 💬
-                </a>
-            </div>
+<section class="info-card" style="flex-direction: row; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 16px; min-height: unset;">
+    <div style="display: flex; align-items: center; gap: 14px;">
+        <div class="info-icon-circle">👩‍🍳</div>
+        <div>
+            <p class="info-title">Butuh Paket Khusus Acara?</p>
+            <p class="info-sub" style="margin-bottom: 0;">Konsultasi pilihan lauk, anggaran, atau jadwal pengiriman langsung dengan tim dapur.</p>
         </div>
     </div>
-
-    <div class="map-column" id="lokasi-dapur">
-        <div class="map-header-row">
-            <h2 class="section-heading">📍 Lokasi Dapur Resmi</h2>
-            <span class="trust-badge">✓ Terpercaya & Higienis</span>
-        </div>
-
-        <div class="map-card" id="mapCardBox">
-            <div class="mini-map-visual" aria-hidden="true">
-                <svg viewBox="0 0 160 130" width="100%" height="100%">
-                    <rect width="160" height="130" rx="10" fill="#FEF3C7"/>
-                    <path d="M0 35 L160 20" stroke="#FFFFFF" stroke-width="9"/>
-                    <path d="M0 95 L160 78" stroke="#FFFFFF" stroke-width="11"/>
-                    <path d="M45 0 L62 130" stroke="#FFFFFF" stroke-width="9"/>
-                    <path d="M115 0 L102 130" stroke="#FFFFFF" stroke-width="7"/>
-                    <path d="M0 35 L160 20" stroke="#D97706" stroke-width="1.5" stroke-dasharray="4 3"/>
-                    <path d="M0 95 L160 78" stroke="#D97706" stroke-width="1.5"/>
-                    <path d="M45 0 L62 130" stroke="#D97706" stroke-width="1.5"/>
-                    <rect x="12" y="46" width="26" height="36" rx="4" fill="#BBF7D0" stroke="#78350F" stroke-width="1.2"/>
-                    <rect x="72" y="38" width="28" height="34" rx="4" fill="#FED7AA" stroke="#78350F" stroke-width="1.2"/>
-                    <rect x="118" y="42" width="30" height="30" rx="4" fill="#FBCFE8" stroke="#78350F" stroke-width="1.2"/>
-                    <g transform="translate(86, 52)">
-                        <path d="M0 -18 C-7 -18 -12 -12 -12 -6 C-12 3 0 14 0 14 C0 14 12 3 12 -6 C12 -12 7 -18 0 -18 Z" fill="#EA580C" stroke="#431407" stroke-width="2"/>
-                        <circle cx="0" cy="-6" r="4" fill="#FFFFFF"/>
-                    </g>
-                </svg>
-            </div>
-
-            <div class="map-details">
-                <p class="map-question">Ambil Sendiri / Survei Dapur? 🏡</p>
-                <p class="map-place">Dapur <?php echo htmlspecialchars($nama_toko); ?></p>
-                <p class="map-address"><?php echo htmlspecialchars($alamat_toko); ?></p>
-                <a href="<?php echo htmlspecialchars($link_maps); ?>" target="_blank" rel="noopener" class="btn-maps">
-                    🗺️ Buka Rute di Google Maps
-                </a>
-            </div>
-        </div>
-    </div>
+    <a href="<?php echo htmlspecialchars($link_wa); ?>" target="_blank" rel="noopener" class="btn-wa">
+        Hubungi WhatsApp 💬
+    </a>
 </section>
 
 <script>
@@ -311,16 +266,6 @@ include 'includes/navbar.php';
             filterMenu();
         });
     });
-
-    function sorotLokasiDapur() {
-        const mapCard = document.getElementById('mapCardBox');
-        if (mapCard) {
-            mapCard.classList.add('highlight-pulse');
-            setTimeout(() => {
-                mapCard.classList.remove('highlight-pulse');
-            }, 1600);
-        }
-    }
 
     const toastAlert = document.getElementById('toastAlert');
     if (toastAlert) {
