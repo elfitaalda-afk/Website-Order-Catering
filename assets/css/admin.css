@@ -6,8 +6,8 @@
 
 body {
     font-family: 'Plus Jakarta Sans', sans-serif;
-    background-color: #F8FAFC;
-    color: #1E293B;
+    background-color: #FFFBF5;
+    color: #431407;
     line-height: 1.45;
 }
 
@@ -15,13 +15,13 @@ body {
     display: flex;
     min-height: 100vh;
     width: 100%;
-    border: 2px solid #1E293B;
+    border: 2px solid #431407;
 }
 
 .admin-sidebar {
     width: 270px;
-    background-color: #F3E8FF;
-    border-right: 2px solid #1E293B;
+    background-color: #FFEDD5;
+    border-right: 2px solid #431407;
     padding: 22px 16px;
     display: flex;
     flex-direction: column;
@@ -34,7 +34,7 @@ body {
     align-items: center;
     gap: 10px;
     padding: 6px 8px 18px;
-    border-bottom: 2px solid #1E293B;
+    border-bottom: 2px solid #431407;
     margin-bottom: 18px;
 }
 
@@ -46,13 +46,13 @@ body {
 .brand-text strong {
     font-size: 1.12rem;
     font-weight: 800;
-    color: #0F172A;
+    color: #431407;
 }
 
 .brand-text span {
     font-size: 0.78rem;
     font-weight: 600;
-    color: #475569;
+    color: #78350F;
 }
 
 .admin-nav {
@@ -68,7 +68,7 @@ body {
     padding: 10px 13px;
     border-radius: 12px;
     text-decoration: none;
-    color: #1E293B;
+    color: #431407;
     font-size: 0.92rem;
     font-weight: 600;
     border: 2px solid transparent;
@@ -76,14 +76,14 @@ body {
 }
 
 .admin-nav-link:hover {
-    background-color: #FFFFFF;
-    border-color: #1E293B;
+    background-color: rgba(255, 255, 255, 0.75);
+    border-color: #431407;
 }
 
 .admin-nav-link.active {
-    background-color: #E0E7FF;
-    border: 2px solid #1E293B;
-    box-shadow: 2px 2px 0 #1E293B;
+    background-color: #FDBA74;
+    border: 2px solid #431407;
+    box-shadow: 2px 2px 0 #431407;
     font-weight: 800;
 }
 
@@ -94,25 +94,25 @@ body {
     gap: 8px;
     margin-top: 26px;
     padding: 10px 14px;
-    background-color: #FBCFE8;
-    color: #1E293B;
+    background-color: #FECACA;
+    color: #431407;
     text-decoration: none;
     font-weight: 800;
     font-size: 0.94rem;
-    border: 2px solid #1E293B;
+    border: 2px solid #431407;
     border-radius: 12px;
-    box-shadow: 2px 2px 0 #1E293B;
+    box-shadow: 2px 2px 0 #431407;
     transition: transform 0.15s ease;
 }
 
 .btn-admin-logout:hover {
-    background-color: #F9A8D4;
+    background-color: #FCA5A5;
     transform: translate(-1px, -1px);
 }
 
 .admin-main {
     flex: 1;
-    background-color: #FFFFFF;
+    background-color: #FFFBF5;
     padding: 24px 28px;
     display: flex;
     flex-direction: column;
@@ -129,17 +129,17 @@ body {
 }
 
 .greeting-pill {
-    background-color: #FAF5FF;
-    border: 2px solid #1E293B;
+    background-color: #FEF3C7;
+    border: 2px solid #431407;
     border-radius: 14px;
     padding: 11px 22px;
-    box-shadow: 3px 3px 0 #1E293B;
+    box-shadow: 3px 3px 0 #431407;
 }
 
 .greeting-pill h1 {
     font-size: 1.38rem;
     font-weight: 800;
-    color: #0F172A;
+    color: #431407;
 }
 
 .topbar-right {
@@ -154,11 +154,11 @@ body {
     align-items: center;
     gap: 8px;
     background-color: #FFFFFF;
-    border: 2px solid #1E293B;
+    border: 2px solid #431407;
     border-radius: 999px;
     padding: 7px 16px;
     min-width: 310px;
-    box-shadow: 2px 2px 0 #1E293B;
+    box-shadow: 2px 2px 0 #431407;
 }
 
 .admin-search-box input {
@@ -167,7 +167,7 @@ body {
     width: 100%;
     font-family: inherit;
     font-size: 0.88rem;
-    color: #1E293B;
+    color: #431407;
 }
 
 .kitchen-status-form {
@@ -179,7 +179,7 @@ body {
 .status-label {
     font-size: 0.9rem;
     font-weight: 700;
-    color: #1E293B;
+    color: #431407;
 }
 
 .status-pill {
@@ -187,13 +187,13 @@ body {
     align-items: center;
     gap: 8px;
     padding: 6px 14px;
-    border: 2px solid #1E293B;
+    border: 2px solid #431407;
     border-radius: 999px;
     font-family: inherit;
     font-size: 0.86rem;
     font-weight: 700;
     cursor: pointer;
-    box-shadow: 2px 2px 0 #1E293B;
+    box-shadow: 2px 2px 0 #431407;
 }
 
 .status-pill.is-open {
@@ -210,7 +210,7 @@ body {
     width: 11px;
     height: 11px;
     border-radius: 50%;
-    border: 1.5px solid #1E293B;
+    border: 1.5px solid #431407;
 }
 
 .is-open .status-dot {
@@ -228,10 +228,11 @@ body {
 }
 
 .summary-card {
-    border: 2px solid #1E293B;
+    background-color: #FFFFFF;
+    border: 2px solid #431407;
     border-radius: 16px;
     padding: 15px 16px;
-    box-shadow: 3px 3px 0 #1E293B;
+    box-shadow: 3px 3px 0 #431407;
     display: flex;
     flex-direction: column;
     justify-content: space-between;
@@ -239,15 +240,15 @@ body {
 }
 
 .card-purple {
-    background-color: #F5F3FF;
+    background-color: #FFFBEB;
 }
 
 .card-lavender {
-    background-color: #EEF2FF;
+    background-color: #FFF7ED;
 }
 
 .card-pink {
-    background-color: #FDF2F8;
+    background-color: #FEF2F2;
 }
 
 .summary-header {
@@ -264,13 +265,13 @@ body {
 .summary-title {
     font-size: 0.94rem;
     font-weight: 800;
-    color: #0F172A;
+    color: #431407;
 }
 
 .summary-value {
     font-size: 0.9rem;
     font-weight: 700;
-    color: #334155;
+    color: #C2410C;
 }
 
 .visual-calendar-grid {
@@ -278,20 +279,20 @@ body {
     grid-template-columns: repeat(7, 1fr);
     gap: 3px;
     background-color: #FFFFFF;
-    border: 1.5px solid #1E293B;
+    border: 1.5px solid #431407;
     border-radius: 8px;
     padding: 5px;
 }
 
 .grid-cell {
     height: 12px;
-    background-color: #E9D5FF;
-    border: 1px solid #94A3B8;
+    background-color: #FEF3C7;
+    border: 1px solid #D97706;
     border-radius: 2px;
 }
 
 .grid-cell.cell-highlight {
-    background-color: #C084FC;
+    background-color: #F59E0B;
 }
 
 .visual-bars-grid {
@@ -303,13 +304,13 @@ body {
 
 .bar-slot {
     height: 13px;
-    background-color: #E2E8F0;
-    border: 1.5px solid #1E293B;
+    background-color: #F5F5F4;
+    border: 1.5px solid #431407;
     border-radius: 4px;
 }
 
 .bar-slot.slot-active {
-    background-color: #C7D2FE;
+    background-color: #FDBA74;
 }
 
 .visual-top-menu {
@@ -321,8 +322,8 @@ body {
 .top-menu-highlight {
     width: 64px;
     height: 70px;
-    background-color: #FBCFE8;
-    border: 1.5px solid #1E293B;
+    background-color: #FFEDD5;
+    border: 1.5px solid #431407;
     border-radius: 8px;
     display: flex;
     align-items: center;
@@ -340,8 +341,8 @@ body {
 
 .top-menu-lines span {
     height: 14px;
-    background-color: #E9D5FF;
-    border: 1.5px solid #1E293B;
+    background-color: #FEF3C7;
+    border: 1.5px solid #431407;
     border-radius: 4px;
 }
 
@@ -362,13 +363,13 @@ body {
 .panel-heading-row h2 {
     font-size: 1.06rem;
     font-weight: 800;
-    color: #0F172A;
+    color: #431407;
 }
 
 .link-all {
     font-size: 0.85rem;
     font-weight: 700;
-    color: #6D28D9;
+    color: #C2410C;
     text-decoration: none;
 }
 
@@ -378,10 +379,10 @@ body {
 
 .table-box {
     background-color: #FFFFFF;
-    border: 2px solid #1E293B;
+    border: 2px solid #431407;
     border-radius: 16px;
     overflow: hidden;
-    box-shadow: 3px 3px 0 #1E293B;
+    box-shadow: 3px 3px 0 #431407;
 }
 
 .orders-table {
@@ -394,8 +395,8 @@ body {
     padding: 10px 11px;
     text-align: left;
     font-size: 0.86rem;
-    border-bottom: 1.5px solid #1E293B;
-    border-right: 1.5px solid #1E293B;
+    border-bottom: 1.5px solid #431407;
+    border-right: 1.5px solid #431407;
 }
 
 .orders-table th:last-child,
@@ -408,9 +409,9 @@ body {
 }
 
 .orders-table th {
-    background-color: #EDE9FE;
+    background-color: #FFEDD5;
     font-weight: 800;
-    color: #0F172A;
+    color: #431407;
 }
 
 .col-id {
@@ -421,25 +422,26 @@ body {
     display: inline-block;
     padding: 3px 10px;
     border-radius: 999px;
-    border: 1.5px solid #1E293B;
+    border: 1.5px solid #431407;
     font-size: 0.76rem;
     font-weight: 700;
-    background-color: #FCE7F3;
-    color: #1E293B;
+    background-color: #FFEDD5;
+    color: #431407;
 }
 
 .status-selesai,
 .status-dikirim {
     background-color: #DCFCE7;
+    color: #14532D;
 }
 
 .status-diproses {
-    background-color: #E0E7FF;
+    background-color: #FED7AA;
 }
 
 .status-menunggu,
 .status-pending {
-    background-color: #FEF9C3;
+    background-color: #FEF3C7;
 }
 
 .col-aksi {
@@ -452,12 +454,12 @@ body {
     justify-content: center;
     width: 26px;
     height: 26px;
-    border: 1.5px solid #1E293B;
+    border: 1.5px solid #431407;
     border-radius: 6px;
     font-size: 0.8rem;
     font-weight: 800;
     text-decoration: none;
-    color: #1E293B;
+    color: #431407;
     cursor: pointer;
     margin-right: 3px;
 }
@@ -467,7 +469,7 @@ body {
 }
 
 .btn-doc {
-    background-color: #E0E7FF;
+    background-color: #FEF3C7;
 }
 
 .no-order-found {
@@ -475,23 +477,23 @@ body {
     text-align: center;
     font-size: 0.88rem;
     font-weight: 600;
-    color: #475569;
+    color: #57534E;
 }
 
 .agenda-card {
     background-color: #FFFFFF;
-    border: 2px solid #1E293B;
+    border: 2px solid #431407;
     border-radius: 16px;
     padding: 16px;
-    box-shadow: 3px 3px 0 #1E293B;
+    box-shadow: 3px 3px 0 #431407;
     display: flex;
     flex-direction: column;
     gap: 16px;
 }
 
 .agenda-block {
-    background-color: #FEF9C3;
-    border: 1.5px solid #1E293B;
+    background-color: #FEF3C7;
+    border: 1.5px solid #431407;
     border-radius: 12px;
     padding: 12px 14px;
 }
@@ -500,19 +502,19 @@ body {
 .trend-block h3 {
     font-size: 0.94rem;
     font-weight: 800;
-    color: #0F172A;
+    color: #431407;
     margin-bottom: 6px;
 }
 
 .agenda-text {
     font-size: 0.86rem;
     font-weight: 600;
-    color: #1E293B;
+    color: #431407;
 }
 
 .trend-chart-wrap {
-    background-color: #FAF5FF;
-    border: 1.5px solid #1E293B;
+    background-color: #FFF7ED;
+    border: 1.5px solid #431407;
     border-radius: 12px;
     padding: 8px 10px;
 }
@@ -523,7 +525,7 @@ body {
     padding: 2px 10px 0;
     font-size: 0.74rem;
     font-weight: 700;
-    color: #475569;
+    color: #78350F;
 }
 
 .container {
@@ -533,10 +535,10 @@ body {
 
 .card {
     background-color: #FFFFFF;
-    border: 2px solid #1E293B;
+    border: 2px solid #431407;
     border-radius: 16px;
     padding: 20px;
-    box-shadow: 3px 3px 0 #1E293B;
+    box-shadow: 3px 3px 0 #431407;
     margin-bottom: 18px;
 }
 
@@ -545,7 +547,7 @@ body {
     font-weight: 800;
     margin-bottom: 14px;
     padding-bottom: 10px;
-    border-bottom: 2px solid #E2E8F0;
+    border-bottom: 2px solid #FED7AA;
 }
 
 .btn {
@@ -554,16 +556,20 @@ body {
     justify-content: center;
     gap: 6px;
     padding: 8px 15px;
-    border: 2px solid #1E293B;
+    border: 2px solid #431407;
     border-radius: 10px;
     font-family: inherit;
     font-size: 0.88rem;
     font-weight: 700;
     text-decoration: none;
-    color: #1E293B;
-    background-color: #E0E7FF;
+    color: #431407;
+    background-color: #FFEDD5;
     cursor: pointer;
-    box-shadow: 2px 2px 0 #1E293B;
+    box-shadow: 2px 2px 0 #431407;
+}
+
+.btn-primary {
+    background-color: #FDBA74;
 }
 
 .btn-success {
@@ -576,6 +582,72 @@ body {
 
 .btn-danger {
     background-color: #FECACA;
+}
+
+.btn-sm {
+    padding: 5px 10px;
+    font-size: 0.8rem;
+}
+
+.form-group {
+    margin-bottom: 14px;
+}
+
+.form-control {
+    width: 100%;
+    padding: 10px 12px;
+    border: 2px solid #431407;
+    border-radius: 10px;
+    font-family: inherit;
+    font-size: 0.92rem;
+    background-color: #FFFFFF;
+    color: #431407;
+}
+
+.table {
+    width: 100%;
+    border-collapse: collapse;
+    background-color: #FFFFFF;
+}
+
+.table th,
+.table td {
+    border: 1.5px solid #431407;
+    padding: 10px 12px;
+    text-align: left;
+    font-size: 0.9rem;
+}
+
+.table th {
+    background-color: #FFEDD5;
+    font-weight: 800;
+}
+
+.badge {
+    display: inline-block;
+    padding: 3px 10px;
+    border-radius: 999px;
+    border: 1.5px solid #431407;
+    font-size: 0.78rem;
+    font-weight: 700;
+    background-color: #FEF3C7;
+}
+
+.alert {
+    padding: 12px 16px;
+    border: 2px solid #431407;
+    border-radius: 12px;
+    margin-bottom: 16px;
+    font-weight: 600;
+    background-color: #FEF3C7;
+}
+
+.alert-success {
+    background-color: #DCFCE7;
+}
+
+.alert-danger {
+    background-color: #FEE2E2;
 }
 
 @media (max-width: 1024px) {
@@ -596,7 +668,7 @@ body {
     .admin-sidebar {
         width: 100%;
         border-right: none;
-        border-bottom: 2px solid #1E293B;
+        border-bottom: 2px solid #431407;
     }
 
     .topbar-right {

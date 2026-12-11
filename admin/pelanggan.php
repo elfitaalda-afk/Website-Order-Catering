@@ -1,17 +1,20 @@
 <?php
 require_once '../config/koneksi.php';
 
-if (!isset($_SESSION['user_id']) || ($_SESSION['role'] ?? '') !== 'admin') {
+if (!isset($_SESSION['id_user']) || ($_SESSION['role'] ?? '') !== 'admin') {
     header("Location: ../login.php");
     exit;
 }
 
 $daftar_pelanggan = [];
-$query = @mysqli_query($conn, "SELECT * FROM users WHERE role = 'pelanggan' ORDER BY id_user DESC");
-if ($query && mysqli_num_rows($query) > 0) {
-    while ($row = mysqli_fetch_assoc($query)) {
-        $daftar_pelanggan[] = $row;
+try {
+    $query = mysqli_query($conn, "SELECT * FROM users WHERE role = 'pelanggan' ORDER BY id_user DESC");
+    if ($query && mysqli_num_rows($query) > 0) {
+        while ($row = mysqli_fetch_assoc($query)) {
+            $daftar_pelanggan[] = $row;
+        }
     }
+} catch (Throwable $e) {
 }
 ?>
 <!DOCTYPE html>
@@ -80,7 +83,6 @@ if ($query && mysqli_num_rows($query) > 0) {
                                     <th>Nama Pelanggan</th>
                                     <th>Email</th>
                                     <th>No. WhatsApp</th>
-                                    <th>Alamat</th>
                                 </tr>
                             </thead>
                             <tbody>
@@ -88,15 +90,14 @@ if ($query && mysqli_num_rows($query) > 0) {
                                     <?php $no = 1; foreach ($daftar_pelanggan as $p): ?>
                                         <tr>
                                             <td><?php echo $no++; ?></td>
-                                            <td><strong><?php echo htmlspecialchars($p['nama'] ?? '-'); ?></strong></td>
+                                            <td><strong><?php echo htmlspecialchars($p['nama_lengkap'] ?? '-'); ?></strong></td>
                                             <td><?php echo htmlspecialchars($p['email'] ?? '-'); ?></td>
                                             <td><?php echo htmlspecialchars($p['no_whatsapp'] ?? '-'); ?></td>
-                                            <td><?php echo htmlspecialchars($p['alamat'] ?? '-'); ?></td>
                                         </tr>
                                     <?php endforeach; ?>
                                 <?php else: ?>
                                     <tr>
-                                        <td colspan="5" style="text-align:center;">Belum ada pelanggan yang mendaftar.</td>
+                                        <td colspan="4" style="text-align:center;">Belum ada pelanggan yang mendaftar.</td>
                                     </tr>
                                 <?php endif; ?>
                             </tbody>

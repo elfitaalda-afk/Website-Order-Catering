@@ -1,7 +1,7 @@
 <?php
 require_once '../config/koneksi.php';
 
-if (!isset($_SESSION['user_id']) || ($_SESSION['role'] ?? '') !== 'admin') {
+if (!isset($_SESSION['id_user']) || ($_SESSION['role'] ?? '') !== 'admin') {
     header("Location: ../login.php");
     exit;
 }
@@ -14,60 +14,110 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['toggle_status_dapur']
     $_SESSION['status_dapur'] = ($_SESSION['status_dapur'] === 'buka') ? 'tutup' : 'buka';
 }
 
+$kolom_pesanan = [];
+try {
+    $res_kp = mysqli_query($conn, "SHOW COLUMNS FROM pesanan");
+    if ($res_kp) {
+        while ($c = mysqli_fetch_assoc($res_kp)) {
+            $kolom_pesanan[] = $c['Field'];
+        }
+    }
+} catch (Throwable $e) {
+}
+
+$kolom_detail = [];
+try {
+    $res_kd = mysqli_query($conn, "SHOW COLUMNS FROM detail_pesanan");
+    if ($res_kd) {
+        while ($c = mysqli_fetch_assoc($res_kd)) {
+            $kolom_detail[] = $c['Field'];
+        }
+    }
+} catch (Throwable $e) {
+}
+
+$col_total  = in_array('total_harga', $kolom_pesanan) ? 'total_harga' : (in_array('total_bayar', $kolom_pesanan) ? 'total_bayar' : 'total');
+$col_status = in_array('status_pesanan', $kolom_pesanan) ? 'status_pesanan' : 'status';
+$col_tgl    = in_array('created_at', $kolom_pesanan) ? 'created_at' : (in_array('tanggal_pesan', $kolom_pesanan) ? 'tanggal_pesan' : 'tgl_pesan');
+$col_acara  = in_array('tanggal_acara', $kolom_pesanan) ? 'tanggal_acara' : 'tgl_acara';
+$col_jam    = in_array('jam_acara', $kolom_pesanan) ? 'jam_acara' : 'waktu_acara';
+$col_alamat = in_array('alamat_pengiriman', $kolom_pesanan) ? 'alamat_pengiriman' : 'alamat_kirim';
+$col_qty    = in_array('jumlah', $kolom_detail) ? 'jumlah' : 'qty';
+
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['konfirmasi_cepat_id'])) {
     $id_cepat = (int) $_POST['konfirmasi_cepat_id'];
     if ($id_cepat > 0) {
-        @mysqli_query($conn, "UPDATE pesanan SET status_pesanan = 'Diproses' WHERE id_pesanan = $id_cepat");
+        try {
+            mysqli_query($conn, "UPDATE pesanan SET $col_status = 'Diproses' WHERE id_pesanan = $id_cepat");
+        } catch (Throwable $e) {
+        }
     }
 }
 
 $status_dapur_buka = ($_SESSION['status_dapur'] === 'buka');
-$nama_admin = !empty($_SESSION['nama']) ? $_SESSION['nama'] : 'Admin Alda & Aura';
+$nama_admin = !empty($_SESSION['nama_lengkap']) ? $_SESSION['nama_lengkap'] : 'Admin Alda & Aura';
 
 $total_omset = 12500000;
-$q_omset = @mysqli_query($conn, "SELECT SUM(total_harga) AS total FROM pesanan WHERE MONTH(created_at) = MONTH(CURRENT_DATE()) AND YEAR(created_at) = YEAR(CURRENT_DATE()) AND status_pesanan != 'Dibatalkan'");
-if ($q_omset && $row_omset = mysqli_fetch_assoc($q_omset)) {
-    if (!empty($row_omset['total']) && (float) $row_omset['total'] > 0) {
-        $total_omset = (float) $row_omset['total'];
+try {
+    $q_omset = mysqli_query($conn, "SELECT SUM($col_total) AS total FROM pesanan WHERE MONTH($col_tgl) = MONTH(CURRENT_DATE()) AND YEAR($col_tgl) = YEAR(CURRENT_DATE()) AND $col_status != 'Dibatalkan'");
+    if ($q_omset && $row_omset = mysqli_fetch_assoc($q_omset)) {
+        if (!empty($row_omset['total']) && (float) $row_omset['total'] > 0) {
+            $total_omset = (float) $row_omset['total'];
+        }
     }
+} catch (Throwable $e) {
 }
 
 $jumlah_diproses = 5;
-$q_proses = @mysqli_query($conn, "SELECT COUNT(*) AS jml FROM pesanan WHERE status_pesanan IN ('Menunggu Pembayaran', 'Menunggu Konfirmasi', 'Diproses', 'Pending')");
-if ($q_proses && $row_proses = mysqli_fetch_assoc($q_proses)) {
-    if ((int) $row_proses['jml'] > 0) {
-        $jumlah_diproses = (int) $row_proses['jml'];
+try {
+    $q_proses = mysqli_query($conn, "SELECT COUNT(*) AS jml FROM pesanan WHERE $col_status IN ('Menunggu Pembayaran', 'Menunggu Konfirmasi', 'Diproses', 'Pending')");
+    if ($q_proses && $row_proses = mysqli_fetch_assoc($q_proses)) {
+        if ((int) $row_proses['jml'] > 0) {
+            $jumlah_diproses = (int) $row_proses['jml'];
+        }
     }
+} catch (Throwable $e) {
 }
 
 $menu_terlaris = 'Ayam Bakar Madu';
-$q_laris = @mysqli_query($conn, "SELECT m.nama_menu, SUM(dp.jumlah) AS total_porsi FROM detail_pesanan dp JOIN menu m ON dp.id_menu = m.id_menu GROUP BY dp.id_menu ORDER BY total_porsi DESC LIMIT 1");
-if ($q_laris && $row_laris = mysqli_fetch_assoc($q_laris)) {
-    if (!empty($row_laris['nama_menu'])) {
-        $menu_terlaris = $row_laris['nama_menu'];
+try {
+    $q_laris = mysqli_query($conn, "SELECT m.nama_menu, SUM(dp.$col_qty) AS total_porsi FROM detail_pesanan dp JOIN menu m ON dp.id_menu = m.id_menu GROUP BY dp.id_menu ORDER BY total_porsi DESC LIMIT 1");
+    if ($q_laris && $row_laris = mysqli_fetch_assoc($q_laris)) {
+        if (!empty($row_laris['nama_menu'])) {
+            $menu_terlaris = $row_laris['nama_menu'];
+        }
     }
+} catch (Throwable $e) {
 }
 
 $pesanan_terbaru = [];
-$q_pesanan = @mysqli_query($conn, "SELECT p.*, u.nama AS nama_pelanggan FROM pesanan p LEFT JOIN users u ON p.id_user = u.id_user ORDER BY p.id_pesanan DESC LIMIT 6");
-if ($q_pesanan && mysqli_num_rows($q_pesanan) > 0) {
-    while ($row = mysqli_fetch_assoc($q_pesanan)) {
-        $id_p = (int) $row['id_pesanan'];
-        $ringkasan_menu = 'Paket Katering';
-        $q_det = @mysqli_query($conn, "SELECT m.nama_menu, dp.jumlah FROM detail_pesanan dp LEFT JOIN menu m ON dp.id_menu = m.id_menu WHERE dp.id_pesanan = $id_p LIMIT 1");
-        if ($q_det && $det = mysqli_fetch_assoc($q_det)) {
-            $ringkasan_menu = ($det['nama_menu'] ?? 'Menu') . ' (' . ($det['jumlah'] ?? 1) . ' porsi)';
+try {
+    $q_pesanan = mysqli_query($conn, "SELECT p.*, u.nama_lengkap AS nama_pelanggan FROM pesanan p LEFT JOIN users u ON p.id_user = u.id_user ORDER BY p.id_pesanan DESC LIMIT 6");
+    if ($q_pesanan && mysqli_num_rows($q_pesanan) > 0) {
+        while ($row = mysqli_fetch_assoc($q_pesanan)) {
+            $id_p = (int) $row['id_pesanan'];
+            $ringkasan_menu = 'Paket Katering';
+            try {
+                $q_det = mysqli_query($conn, "SELECT m.nama_menu, dp.$col_qty AS porsi FROM detail_pesanan dp LEFT JOIN menu m ON dp.id_menu = m.id_menu WHERE dp.id_pesanan = $id_p LIMIT 1");
+                if ($q_det && $det = mysqli_fetch_assoc($q_det)) {
+                    $ringkasan_menu = ($det['nama_menu'] ?? 'Menu') . ' (' . ($det['porsi'] ?? 1) . ' porsi)';
+                }
+            } catch (Throwable $e) {
+            }
+            $pesanan_terbaru[] = [
+                'id_raw'    => $id_p,
+                'kode'      => $row['kode_pesanan'] ?? ('2500' . str_pad($id_p, 4, '0', STR_PAD_LEFT)),
+                'pelanggan' => $row['nama_pelanggan'] ?? 'Pelanggan',
+                'menu'      => $ringkasan_menu,
+                'status'    => $row[$col_status] ?? 'Diproses',
+                'is_dummy'  => false
+            ];
         }
-        $pesanan_terbaru[] = [
-            'id_raw'    => $id_p,
-            'kode'      => $row['kode_pesanan'] ?? ('2500' . str_pad($id_p, 4, '0', STR_PAD_LEFT)),
-            'pelanggan' => $row['nama_pelanggan'] ?? 'Pelanggan',
-            'menu'      => $ringkasan_menu,
-            'status'    => $row['status_pesanan'] ?? 'Diproses',
-            'is_dummy'  => false
-        ];
     }
-} else {
+} catch (Throwable $e) {
+}
+
+if (empty($pesanan_terbaru)) {
     $pesanan_terbaru = [
         ['id_raw' => 1, 'kode' => '25001005', 'pelanggan' => 'Aura Putri', 'menu' => 'Ayam Bakar (25 porsi)', 'status' => 'Diproses', 'is_dummy' => true],
         ['id_raw' => 2, 'kode' => '25001822', 'pelanggan' => 'Chan Wijaya', 'menu' => 'Prasmanan (50 porsi)', 'status' => 'Menunggu', 'is_dummy' => true],
@@ -78,14 +128,17 @@ if ($q_pesanan && mysqli_num_rows($q_pesanan) > 0) {
 }
 
 $agenda_hari_ini = '11.30 WIB - 25 Kotak Nasi Bakar ke UNP Padang';
-$q_agenda = @mysqli_query($conn, "SELECT p.jam_acara, p.alamat_pengiriman, SUM(dp.jumlah) AS porsi, MAX(m.nama_menu) AS menu FROM pesanan p LEFT JOIN detail_pesanan dp ON p.id_pesanan = dp.id_pesanan LEFT JOIN menu m ON dp.id_menu = m.id_menu WHERE DATE(p.tanggal_acara) = CURDATE() AND p.status_pesanan != 'Dibatalkan' GROUP BY p.id_pesanan ORDER BY p.jam_acara ASC LIMIT 1");
-if ($q_agenda && $row_ag = mysqli_fetch_assoc($q_agenda)) {
-    if (!empty($row_ag['menu'])) {
-        $jam_tampil = !empty($row_ag['jam_acara']) ? substr($row_ag['jam_acara'], 0, 5) . ' WIB' : '11.30 WIB';
-        $porsi_tampil = (int) ($row_ag['porsi'] ?? 25);
-        $alamat_tampil = !empty($row_ag['alamat_pengiriman']) ? $row_ag['alamat_pengiriman'] : 'UNP Padang';
-        $agenda_hari_ini = $jam_tampil . ' - ' . $porsi_tampil . ' Kotak ' . $row_ag['menu'] . ' ke ' . $alamat_tampil;
+try {
+    $q_agenda = mysqli_query($conn, "SELECT p.$col_jam AS jam, p.$col_alamat AS alamat, SUM(dp.$col_qty) AS porsi, MAX(m.nama_menu) AS menu FROM pesanan p LEFT JOIN detail_pesanan dp ON p.id_pesanan = dp.id_pesanan LEFT JOIN menu m ON dp.id_menu = m.id_menu WHERE DATE(p.$col_acara) = CURDATE() AND p.$col_status != 'Dibatalkan' GROUP BY p.id_pesanan ORDER BY p.$col_jam ASC LIMIT 1");
+    if ($q_agenda && $row_ag = mysqli_fetch_assoc($q_agenda)) {
+        if (!empty($row_ag['menu'])) {
+            $jam_tampil = !empty($row_ag['jam']) ? substr($row_ag['jam'], 0, 5) . ' WIB' : '11.30 WIB';
+            $porsi_tampil = (int) ($row_ag['porsi'] ?? 25);
+            $alamat_tampil = !empty($row_ag['alamat']) ? $row_ag['alamat'] : 'UNP Padang';
+            $agenda_hari_ini = $jam_tampil . ' - ' . $porsi_tampil . ' Kotak ' . $row_ag['menu'] . ' ke ' . $alamat_tampil;
+        }
     }
+} catch (Throwable $e) {
 }
 
 $halaman_aktif = basename($_SERVER['PHP_SELF']);
