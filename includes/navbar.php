@@ -1,16 +1,19 @@
 <?php
 $halaman_aktif = basename($_SERVER['PHP_SELF']);
-$total_keranjang = 0;
+$halaman_auth  = ['login.php', 'register.php', 'lupa_password.php'];
 
-if (!empty($_SESSION['keranjang']) && is_array($_SESSION['keranjang'])) {
-    foreach ($_SESSION['keranjang'] as $item) {
-        if (is_array($item)) {
-            $total_keranjang += (int) ($item['jumlah'] ?? ($item['qty'] ?? 1));
-        } else {
-            $total_keranjang += (int) $item;
+if (!in_array($halaman_aktif, $halaman_auth)) :
+    $total_keranjang = 0;
+
+    if (!empty($_SESSION['keranjang']) && is_array($_SESSION['keranjang'])) {
+        foreach ($_SESSION['keranjang'] as $item) {
+            if (is_array($item)) {
+                $total_keranjang += (int) ($item['jumlah'] ?? ($item['qty'] ?? 1));
+            } else {
+                $total_keranjang += (int) $item;
+            }
         }
     }
-}
 ?>
 <aside class="sidebar">
     <div>
@@ -83,4 +86,5 @@ if (!empty($_SESSION['keranjang']) && is_array($_SESSION['keranjang'])) {
         </a>
     <?php endif; ?>
 </aside>
+<?php endif; ?>
 <main class="main-content">
