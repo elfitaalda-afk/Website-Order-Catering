@@ -1,270 +1,339 @@
 <?php
 require_once 'config/koneksi.php';
-require_once 'config/fungsi.php';
 
-$page_title = "Beranda & Katalog Menu";
-$toko = getProfilToko($conn);
-
-// Proses Tambah ke Keranjang (khusus Pelanggan yang sudah login)
-if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['tambah_keranjang'])) {
-    if (!isset($_SESSION['id_user'])) {
-        $_SESSION['pesan_error'] = "Silakan masuk ke akun pelanggan terlebih dahulu untuk memesan.";
-        header("Location: " . BASE_URL . "/login.php");
-        exit;
-    }
-
-    if ($_SESSION['role'] !== 'pelanggan') {
-        $_SESSION['pesan_error'] = "Akun Admin tidak dapat melakukan pemesanan.";
-        header("Location: " . BASE_URL . "/index.php");
-        exit;
-    }
-
-    $id_menu = (int) $_POST['id_menu'];
-    $jumlah_porsi = (int) $_POST['jumlah_porsi'];
-
-    $q_menu = mysqli_query($conn, "SELECT * FROM menu WHERE id_menu = $id_menu AND status_menu = 'Tersedia'");
-    $data_menu = mysqli_fetch_assoc($q_menu);
-
-    if ($data_menu) {
-        if ($jumlah_porsi < (int) $data_menu['minimal_porsi']) {
-            $_SESSION['pesan_error'] = "Minimal pemesanan untuk " . $data_menu['nama_menu'] . " adalah " . $data_menu['minimal_porsi'] . " porsi.";
-        } else {
-            if (!isset($_SESSION['keranjang'])) {
-                $_SESSION['keranjang'] = [];
-            }
-
-            if (isset($_SESSION['keranjang'][$id_menu])) {
-                $_SESSION['keranjang'][$id_menu] += $jumlah_porsi;
-            } else {
-                $_SESSION['keranjang'][$id_menu] = $jumlah_porsi;
-            }
-
-            $_SESSION['pesan_sukses'] = $data_menu['nama_menu'] . " (" . $jumlah_porsi . " porsi) berhasil ditambahkan ke keranjang!";
-        }
-    } else {
-        $_SESSION['pesan_error'] = "Menu tidak ditemukan atau sedang habis.";
-    }
-
-    header("Location: " . BASE_URL . "/index.php#katalog-menu");
+if (isset($_SESSION['role']) && $_SESSION['role'] === 'admin') {
+    header("Location: admin/dashboard.php");
     exit;
 }
 
-// Filter Pencarian & Kategori Menu
-$cari = isset($_GET['cari']) ? trim($_GET['cari']) : '';
-$kategori = isset($_GET['kategori']) ? trim($_GET['kategori']) : '';
-
-$where = [];
-if ($cari !== '') {
-    $cari_esc = mysqli_real_escape_string($conn, $cari);
-    $where[] = "(nama_menu LIKE '%$cari_esc%' OR deskripsi LIKE '%$cari_esc%')";
-}
-if ($kategori !== '') {
-    $kat_esc = mysqli_real_escape_string($conn, $kategori);
-    $where[] = "kategori = '$kat_esc'";
+if (!isset($_SESSION['keranjang']) || !is_array($_SESSION['keranjang'])) {
+    $_SESSION['keranjang'] = [];
 }
 
-$sql_menu = "SELECT * FROM menu";
-if (!empty($where)) {
-    $sql_menu .= " WHERE " . implode(" AND ", $where);
+$pesan_notif = '';
+
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['tambah_keranjang'])) {
+    if (!isset($_SESSION['user_id'])) {
+        header("Location: login.php");
+        exit;
+    }
+
+    $id_menu   = htmlspecialchars($_POST['id_menu']);
+    $nama_menu = htmlspecialchars($_POST['nama_menu']);
+    $harga     = (int) $_POST['harga'];
+    $min_porsi = max(1, (int) $_POST['min_porsi']);
+    $gambar    = htmlspecialchars($_POST['gambar'] ?? '');
+
+    if (isset($_SESSION['keranjang'][$id_menu])) {
+        if (is_array($_SESSION['keranjang'][$id_menu])) {
+            $_SESSION['keranjang'][$id_menu]['jumlah'] = ($_SESSION['keranjang'][$id_menu]['jumlah'] ?? 0) + $min_porsi;
+            $_SESSION['keranjang'][$id_menu]['qty']    = $_SESSION['keranjang'][$id_menu]['jumlah'];
+        } else {
+            $_SESSION['keranjang'][$id_menu] = (int) $_SESSION['keranjang'][$id_menu] + $min_porsi;
+        }
+    } else {
+        $_SESSION['keranjang'][$id_menu] = [
+            'id_menu'   => $id_menu,
+            'nama_menu' => $nama_menu,
+            'harga'     => $harga,
+            'jumlah'    => $min_porsi,
+            'qty'       => $min_porsi,
+            'min_porsi' => $min_porsi,
+            'gambar'    => $gambar
+        ];
+    }
+
+    $pesan_notif = $nama_menu . " (" . $min_porsi . " porsi) berhasil masuk ke keranjang!";
 }
-$sql_menu .= " ORDER BY status_menu ASC, id_menu DESC";
-$daftar_menu = mysqli_query($conn, $sql_menu);
 
-// Ambil daftar kategori unik untuk tombol filter
-$daftar_kategori = mysqli_query($conn, "SELECT DISTINCT kategori FROM menu WHERE kategori IS NOT NULL AND kategori != ''");
+$nama_pelanggan = !empty($_SESSION['nama']) ? $_SESSION['nama'] : 'Chan & Aura';
+$alamat_kirim   = 'Jl. Prof. Dr. Hamka, Padang';
 
-// Ambil ulasan pelanggan yang statusnya Tampil
-$sql_ulasan = "SELECT u.*, us.nama_lengkap, p.no_nota 
-               FROM ulasan u
-               JOIN users us ON u.id_user = us.id_user
-               JOIN pesanan p ON u.id_pesanan = p.id_pesanan
-               WHERE u.status_tampil = 'Tampil'
-               ORDER BY u.tanggal_ulasan DESC LIMIT 6";
-$daftar_ulasan = mysqli_query($conn, $sql_ulasan);
+if (isset($_SESSION['user_id'])) {
+    $id_user = (int) $_SESSION['user_id'];
+    $query_user = mysqli_query($conn, "SELECT * FROM users WHERE id_user = $id_user LIMIT 1");
+    if ($query_user && mysqli_num_rows($query_user) > 0) {
+        $data_user = mysqli_fetch_assoc($query_user);
+        if (!empty($data_user['nama'])) {
+            $nama_pelanggan = $data_user['nama'];
+        }
+        if (!empty($data_user['alamat'])) {
+            $alamat_kirim = $data_user['alamat'];
+        }
+    }
+}
+
+$nama_toko   = 'Njam Njam Kitchen';
+$alamat_toko = 'Jl. Prof. Dr. Hamka, Padang';
+$patokan     = 'Dekat UNP Padang';
+$no_wa       = '6281234567890';
+
+$query_toko = mysqli_query($conn, "SELECT * FROM profil_toko LIMIT 1");
+if ($query_toko && mysqli_num_rows($query_toko) > 0) {
+    $data_toko = mysqli_fetch_assoc($query_toko);
+    if (!empty($data_toko['nama_toko'])) {
+        $nama_toko = $data_toko['nama_toko'];
+    }
+    if (!empty($data_toko['alamat'])) {
+        $alamat_toko = $data_toko['alamat'];
+    }
+    if (!empty($data_toko['no_whatsapp'])) {
+        $wa_bersih = preg_replace('/[^0-9]/', '', $data_toko['no_whatsapp']);
+        if (strpos($wa_bersih, '0') === 0) {
+            $wa_bersih = '62' . substr($wa_bersih, 1);
+        }
+        if (!empty($wa_bersih)) {
+            $no_wa = $wa_bersih;
+        }
+    }
+}
+
+$daftar_menu = [];
+$query_menu = mysqli_query($conn, "SELECT * FROM menu ORDER BY id_menu ASC");
+if ($query_menu && mysqli_num_rows($query_menu) > 0) {
+    while ($row = mysqli_fetch_assoc($query_menu)) {
+        $daftar_menu[] = [
+            'id_menu'   => $row['id_menu'],
+            'nama_menu' => $row['nama_menu'] ?? 'Paket Katering',
+            'kategori'  => $row['kategori'] ?? 'Nasi Kotak',
+            'harga'     => (int) ($row['harga'] ?? 25000),
+            'min_porsi' => (int) ($row['min_order'] ?? ($row['minimal_porsi'] ?? 10)),
+            'ikon'      => '🍱',
+            'gambar'    => $row['gambar'] ?? ''
+        ];
+    }
+} else {
+    $daftar_menu = [
+        [
+            'id_menu'   => '1',
+            'nama_menu' => 'Ayam Bakar Madu',
+            'kategori'  => 'Nasi Kotak',
+            'harga'     => 25000,
+            'min_porsi' => 10,
+            'ikon'      => '🍗',
+            'gambar'    => ''
+        ],
+        [
+            'id_menu'   => '2',
+            'nama_menu' => 'Prasmanan Acara',
+            'kategori'  => 'Prasmanan',
+            'harga'     => 45000,
+            'min_porsi' => 50,
+            'ikon'      => '🎉',
+            'gambar'    => ''
+        ],
+        [
+            'id_menu'   => '3',
+            'nama_menu' => 'Snack Box Arisan',
+            'kategori'  => 'Healthy',
+            'harga'     => 12000,
+            'min_porsi' => 20,
+            'ikon'      => '🧁',
+            'gambar'    => ''
+        ]
+    ];
+}
+
+function formatHargaK($angka) {
+    if ($angka >= 1000 && $angka % 1000 === 0) {
+        return 'Rp ' . ($angka / 1000) . 'k/porsi';
+    }
+    return 'Rp ' . number_format($angka, 0, ',', '.') . '/porsi';
+}
+
+$link_wa   = "https://wa.me/" . $no_wa . "?text=" . urlencode("Halo " . $nama_toko . ", saya ingin konsultasi custom menu katering.");
+$link_maps = "https://www.google.com/maps/search/?api=1&query=" . urlencode($alamat_toko);
 
 include 'includes/header.php';
 include 'includes/navbar.php';
 ?>
 
-<main class="main-content">
-    <div class="container">
-
-        <?php if (isset($_SESSION['pesan_sukses'])) : ?>
-            <div class="alert alert-success">
-                <?= htmlspecialchars($_SESSION['pesan_sukses']); unset($_SESSION['pesan_sukses']); ?>
-            </div>
-        <?php endif; ?>
-
-        <?php if (isset($_SESSION['pesan_error'])) : ?>
-            <div class="alert alert-error">
-                <?= htmlspecialchars($_SESSION['pesan_error']); unset($_SESSION['pesan_error']); ?>
-            </div>
-        <?php endif; ?>
-
-        <!-- BAGIAN 1: HERO & PROFIL TOKO -->
-        <section class="hero">
-            <div class="mb-1">
-                <?php if (($toko['status_toko'] ?? 'Buka') === 'Buka') : ?>
-                    <span class="badge badge-buka">● Dapur Sedang Buka</span>
-                <?php else : ?>
-                    <span class="badge badge-tutup">● Dapur Sedang Tutup Sementara</span>
-                <?php endif; ?>
-            </div>
-
-            <h1><?= htmlspecialchars($toko['nama_toko'] ?? 'Njam Njam Kitchen'); ?></h1>
-            <p><?= htmlspecialchars($toko['deskripsi_profil'] ?? 'Layanan katering rumahan higienis dan lezat untuk berbagai acara Anda.'); ?></p>
-
-            <div style="display: flex; gap: 10px; flex-wrap: wrap;">
-                <a href="#katalog-menu" class="btn btn-primary">Lihat Paket Menu</a>
-                <?php if (!empty($toko['link_google_maps'])) : ?>
-                    <a href="<?= htmlspecialchars($toko['link_google_maps']); ?>" target="_blank" class="btn btn-outline">
-                        📍 Buka Lokasi di Google Maps
-                    </a>
-                <?php endif; ?>
-            </div>
-
-            <div class="store-info-grid">
-                <div class="store-info-item">
-                    <strong>📍 Alamat Dapur</strong>
-                    <span><?= htmlspecialchars($toko['alamat_lengkap'] ?? '-'); ?></span>
-                </div>
-                <div class="store-info-item">
-                    <strong>🕒 Jadwal Operasional</strong>
-                    <span><?= htmlspecialchars($toko['jadwal_buka'] ?? '-'); ?></span>
-                </div>
-                <div class="store-info-item">
-                    <strong>📅 Aturan Pemesanan</strong>
-                    <span>Minimal H-<?= (int) ($toko['minimal_hari_pesan'] ?? 1); ?> sebelum acara</span>
-                </div>
-                <div class="store-info-item">
-                    <strong>🍳 Kapasitas Dapur</strong>
-                    <span>Maksimal <?= (int) ($toko['kuota_porsi_harian'] ?? 100); ?> porsi / hari</span>
-                </div>
-            </div>
-        </section>
-
-        <!-- BAGIAN 2: KATALOG PAKET MENU -->
-        <section id="katalog-menu" class="mb-3">
-            <div class="section-header">
-                <h2>Katalog Paket Katering</h2>
-                <?php if (isset($_SESSION['role']) && $_SESSION['role'] === 'pelanggan') : ?>
-                    <a href="<?= BASE_URL; ?>/pelanggan/keranjang.php" class="btn btn-outline btn-sm">
-                        🛒 Lihat Keranjang (<?= isset($_SESSION['keranjang']) ? count($_SESSION['keranjang']) : 0; ?>)
-                    </a>
-                <?php endif; ?>
-            </div>
-
-            <!-- Form Pencarian & Filter Kategori -->
-            <form method="GET" action="index.php#katalog-menu" class="filter-bar">
-                <input type="text" name="cari" class="form-control" style="max-width: 280px;" placeholder="Cari nama menu atau lauk..." value="<?= htmlspecialchars($cari); ?>">
-                <select name="kategori" class="form-control" style="max-width: 200px;">
-                    <option value="">Semua Kategori</option>
-                    <?php while ($kat = mysqli_fetch_assoc($daftar_kategori)) : ?>
-                        <option value="<?= htmlspecialchars($kat['kategori']); ?>" <?= ($kategori === $kat['kategori']) ? 'selected' : ''; ?>>
-                            <?= htmlspecialchars($kat['kategori']); ?>
-                        </option>
-                    <?php endwhile; ?>
-                </select>
-                <button type="submit" class="btn btn-primary">Cari Menu</button>
-                <?php if ($cari !== '' || $kategori !== '') : ?>
-                    <a href="index.php#katalog-menu" class="btn btn-secondary">Reset</a>
-                <?php endif; ?>
-            </form>
-
-            <!-- Daftar Kartu Menu -->
-            <?php if (mysqli_num_rows($daftar_menu) > 0) : ?>
-                <div class="grid-3">
-                    <?php while ($m = mysqli_fetch_assoc($daftar_menu)) : ?>
-                        <div class="menu-card">
-                            <div class="menu-img-wrap">
-                                <?php if (!empty($m['foto_menu']) && file_exists('uploads/menu/' . $m['foto_menu'])) : ?>
-                                    <img src="<?= BASE_URL; ?>/uploads/menu/<?= htmlspecialchars($m['foto_menu']); ?>" alt="<?= htmlspecialchars($m['nama_menu']); ?>">
-                                <?php else : ?>
-                                    <div class="menu-placeholder">🍱</div>
-                                <?php endif; ?>
-
-                                <div class="menu-status-tag">
-                                    <?php if ($m['status_menu'] === 'Tersedia') : ?>
-                                        <span class="badge badge-tersedia">Tersedia</span>
-                                    <?php else : ?>
-                                        <span class="badge badge-habis">Habis</span>
-                                    <?php endif; ?>
-                                </div>
-                            </div>
-
-                            <div class="menu-body">
-                                <span class="menu-category"><?= htmlspecialchars($m['kategori'] ?: 'Paket Katering'); ?></span>
-                                <h3 class="menu-title"><?= htmlspecialchars($m['nama_menu']); ?></h3>
-                                <p class="menu-desc"><?= nl2br(htmlspecialchars($m['deskripsi'])); ?></p>
-
-                                <div class="menu-meta">
-                                    <span class="menu-price"><?= formatRupiah($m['harga_satuan']); ?> <small class="text-muted">/porsi</small></span>
-                                    <span class="menu-min">Min. <?= (int) $m['minimal_porsi']; ?> porsi</span>
-                                </div>
-
-                                <?php if (($toko['status_toko'] ?? 'Buka') === 'Tutup') : ?>
-                                    <button class="btn btn-secondary btn-block" disabled>Toko Sedang Tutup</button>
-                                <?php elseif ($m['status_menu'] === 'Habis') : ?>
-                                    <button class="btn btn-secondary btn-block" disabled>Stok Bahan Habis</button>
-                                <?php else : ?>
-                                    <form method="POST" action="index.php" style="display: flex; gap: 8px;">
-                                        <input type="hidden" name="id_menu" value="<?= $m['id_menu']; ?>">
-                                        <input type="number" name="jumlah_porsi" class="form-control" style="width: 90px;" min="<?= (int) $m['minimal_porsi']; ?>" value="<?= (int) $m['minimal_porsi']; ?>" required title="Jumlah Porsi">
-                                        <button type="submit" name="tambah_keranjang" class="btn btn-primary" style="flex: 1;">+ Keranjang</button>
-                                    </form>
-                                <?php endif; ?>
-                            </div>
-                        </div>
-                    <?php endwhile; ?>
-                </div>
-            <?php else : ?>
-                <div class="card text-center">
-                    <p class="text-muted">Paket menu yang kamu cari belum ditemukan.</p>
-                </div>
-            <?php endif; ?>
-        </section>
-
-        <!-- BAGIAN 3: ULASAN PELANGGAN -->
-        <section id="ulasan-pelanggan" class="mt-3">
-            <div class="section-header">
-                <h2>Testimoni Pelanggan Terverifikasi</h2>
-            </div>
-
-            <?php if (mysqli_num_rows($daftar_ulasan) > 0) : ?>
-                <div class="grid-2">
-                    <?php while ($u = mysqli_fetch_assoc($daftar_ulasan)) : ?>
-                        <div class="review-card">
-                            <div class="review-header">
-                                <div>
-                                    <strong><?= htmlspecialchars($u['nama_lengkap']); ?></strong>
-                                    <div class="text-muted" style="font-size: 0.78rem;">
-                                        Pesanan <?= htmlspecialchars($u['no_nota']); ?> • <?= formatTanggalIndo($u['tanggal_ulasan']); ?>
-                                    </div>
-                                </div>
-                                <div class="review-stars">
-                                    🍽️ <?= (int) $u['rating_makanan']; ?>/5  |  🚚 <?= (int) $u['rating_pelayanan']; ?>/5
-                                </div>
-                            </div>
-
-                            <p style="font-size: 0.9rem;"><?= nl2br(htmlspecialchars($u['komentar'])); ?></p>
-
-                            <?php if (!empty($u['balasan_admin'])) : ?>
-                                <div class="admin-reply">
-                                    <strong>Balasan Admin Njam Njam Kitchen:</strong><br>
-                                    <?= nl2br(htmlspecialchars($u['balasan_admin'])); ?>
-                                </div>
-                            <?php endif; ?>
-                        </div>
-                    <?php endwhile; ?>
-                </div>
-            <?php else : ?>
-                <div class="card text-center">
-                    <p class="text-muted">Belum ada ulasan yang ditampilkan. Jadilah pelanggan pertama yang memberikan ulasan!</p>
-                </div>
-            <?php endif; ?>
-        </section>
-
+<?php if (!empty($pesan_notif)): ?>
+    <div class="toast-alert" id="toastAlert">
+        <span>✅ <?php echo $pesan_notif; ?></span>
+        <a href="pelanggan/keranjang.php" class="toast-link">Lihat Keranjang</a>
     </div>
-</main>
+<?php endif; ?>
+
+<header class="top-header">
+    <div class="greeting-box">
+        <h1>Halo, <?php echo htmlspecialchars($nama_pelanggan); ?>!</h1>
+        <p>Mau pesan katering untuk acara apa hari ini? 👋🌸</p>
+    </div>
+
+    <div class="search-address-box">
+        <div class="search-input-wrap">
+            <span class="search-icon">🔍</span>
+            <input type="text" id="inputCariMenu" placeholder="Cari paket menu favoritmu..." autocomplete="off">
+        </div>
+        <div class="delivery-address">
+            <span>📍</span>
+            <span>Dikirim ke: <strong><?php echo htmlspecialchars($alamat_kirim); ?></strong></span>
+        </div>
+    </div>
+</header>
+
+<section class="promo-banner">
+    🎉 Gratis Ongkir area sekitar UNP untuk pemesanan min. 15 porsi! Order H-1 ya! ✨
+</section>
+
+<section class="category-bar" id="categoryBar">
+    <button type="button" class="cat-pill active" data-kategori="semua">Semua 🍽️</button>
+    <button type="button" class="cat-pill" data-kategori="nasi kotak">Nasi Kotak 🍱</button>
+    <button type="button" class="cat-pill" data-kategori="prasmanan">Prasmanan 🎉</button>
+    <button type="button" class="cat-pill" data-kategori="healthy">Healthy 🥗</button>
+</section>
+
+<section class="menu-grid" id="menuGrid">
+    <?php foreach ($daftar_menu as $menu): ?>
+        <?php
+            $kat_lower = strtolower(trim($menu['kategori']));
+            $is_prasmanan = strpos($kat_lower, 'prasmanan') !== false;
+            $teks_harga = ($is_prasmanan ? 'Mulai ' : '') . formatHargaK($menu['harga']);
+        ?>
+        <article class="menu-card"
+                 data-nama="<?php echo htmlspecialchars(strtolower($menu['nama_menu'])); ?>"
+                 data-kategori="<?php echo htmlspecialchars($kat_lower); ?>">
+            <?php if (!empty($menu['gambar']) && file_exists('uploads/menu/' . $menu['gambar'])): ?>
+                <img src="uploads/menu/<?php echo htmlspecialchars($menu['gambar']); ?>" alt="<?php echo htmlspecialchars($menu['nama_menu']); ?>" class="menu-thumb">
+            <?php endif; ?>
+
+            <div class="menu-title">
+                <?php echo htmlspecialchars($menu['nama_menu']); ?> <?php echo $menu['ikon']; ?>
+            </div>
+            <div class="menu-min">
+                (Min. <?php echo (int) $menu['min_porsi']; ?> porsi)
+            </div>
+            <div class="menu-price">
+                <?php echo htmlspecialchars($teks_harga); ?>
+            </div>
+
+            <form method="POST" action="" class="menu-form">
+                <input type="hidden" name="id_menu" value="<?php echo htmlspecialchars($menu['id_menu']); ?>">
+                <input type="hidden" name="nama_menu" value="<?php echo htmlspecialchars($menu['nama_menu']); ?>">
+                <input type="hidden" name="harga" value="<?php echo (int) $menu['harga']; ?>">
+                <input type="hidden" name="min_porsi" value="<?php echo (int) $menu['min_porsi']; ?>">
+                <input type="hidden" name="gambar" value="<?php echo htmlspecialchars($menu['gambar']); ?>">
+                <button type="submit" name="tambah_keranjang" class="btn-add-cart">
+                    <span>➕</span> Keranjang
+                </button>
+            </form>
+        </article>
+    <?php endforeach; ?>
+</section>
+
+<div class="empty-search" id="emptySearch" style="display: none;">
+    Paket menu yang kamu cari belum ditemukan. Coba kata kunci atau kategori lain ya!
+</div>
+
+<section class="bottom-grid">
+    <div class="info-column">
+        <h2 class="section-heading">Info Penting Cepat</h2>
+        <div class="info-card">
+            <p class="info-title">Bantuan Cepat</p>
+            <p class="info-sub">Konsultasi Custom Menu?</p>
+            <a href="<?php echo htmlspecialchars($link_wa); ?>" target="_blank" rel="noopener" class="btn-wa">
+                Hubungi WhatsApp 💬
+            </a>
+        </div>
+    </div>
+
+    <div class="map-column" id="lokasi-dapur">
+        <div class="map-header-row">
+            <h2 class="section-heading">Fitur Map Penting 📍</h2>
+            <span class="trust-badge">Biar Terpercaya & Aman!</span>
+        </div>
+
+        <div class="map-card" id="mapCardBox">
+            <div class="mini-map-visual" aria-hidden="true">
+                <svg viewBox="0 0 160 130" width="100%" height="100%">
+                    <rect width="160" height="130" rx="10" fill="#E0F2FE"/>
+                    <path d="M0 35 L160 20" stroke="#FFFFFF" stroke-width="9"/>
+                    <path d="M0 95 L160 78" stroke="#FFFFFF" stroke-width="11"/>
+                    <path d="M45 0 L62 130" stroke="#FFFFFF" stroke-width="9"/>
+                    <path d="M115 0 L102 130" stroke="#FFFFFF" stroke-width="7"/>
+                    <path d="M0 35 L160 20" stroke="#94A3B8" stroke-width="1.5" stroke-dasharray="4 3"/>
+                    <path d="M0 95 L160 78" stroke="#94A3B8" stroke-width="1.5"/>
+                    <path d="M45 0 L62 130" stroke="#94A3B8" stroke-width="1.5"/>
+                    <rect x="12" y="46" width="26" height="36" rx="4" fill="#BBF7D0" stroke="#475569" stroke-width="1.2"/>
+                    <rect x="72" y="38" width="28" height="34" rx="4" fill="#FDE68A" stroke="#475569" stroke-width="1.2"/>
+                    <rect x="118" y="42" width="30" height="30" rx="4" fill="#FBCFE8" stroke="#475569" stroke-width="1.2"/>
+                    <g transform="translate(86, 52)">
+                        <path d="M0 -18 C-7 -18 -12 -12 -12 -6 C-12 3 0 14 0 14 C0 14 12 3 12 -6 C12 -12 7 -18 0 -18 Z" fill="#EF4444" stroke="#1E293B" stroke-width="2"/>
+                        <circle cx="0" cy="-6" r="4" fill="#FFFFFF"/>
+                    </g>
+                </svg>
+            </div>
+
+            <div class="map-details">
+                <p class="map-question">Ambil Sendiri / Survei? 🏡</p>
+                <p class="map-place">Dapur <?php echo htmlspecialchars($nama_toko); ?> 📍</p>
+                <p class="map-near">(<?php echo htmlspecialchars($patokan); ?>)</p>
+                <p class="map-address">Alamat lengkap: <?php echo htmlspecialchars($alamat_toko); ?></p>
+                <a href="<?php echo htmlspecialchars($link_maps); ?>" target="_blank" rel="noopener" class="btn-maps">
+                    🗺️ Buka Rute di Google Maps
+                </a>
+            </div>
+        </div>
+    </div>
+</section>
+
+<script>
+    const inputCariMenu = document.getElementById('inputCariMenu');
+    const categoryPills = document.querySelectorAll('.cat-pill');
+    const menuCards     = document.querySelectorAll('.menu-card');
+    const emptySearch   = document.getElementById('emptySearch');
+    let kategoriAktif   = 'semua';
+
+    function filterMenu() {
+        const kataKunci = inputCariMenu.value.toLowerCase().trim();
+        let jumlahTampil = 0;
+
+        menuCards.forEach(card => {
+            const namaMenu = card.getAttribute('data-nama');
+            const katMenu  = card.getAttribute('data-kategori');
+            const cocokKata = namaMenu.includes(kataKunci);
+            const cocokKat  = kategoriAktif === 'semua' || katMenu.includes(kategoriAktif);
+
+            if (cocokKata && cocokKat) {
+                card.style.display = 'flex';
+                jumlahTampil++;
+            } else {
+                card.style.display = 'none';
+            }
+        });
+
+        emptySearch.style.display = jumlahTampil === 0 ? 'block' : 'none';
+    }
+
+    inputCariMenu.addEventListener('input', filterMenu);
+
+    categoryPills.forEach(pill => {
+        pill.addEventListener('click', () => {
+            categoryPills.forEach(btn => btn.classList.remove('active'));
+            pill.classList.add('active');
+            kategoriAktif = pill.getAttribute('data-kategori');
+            filterMenu();
+        });
+    });
+
+    function sorotLokasiDapur() {
+        const mapCard = document.getElementById('mapCardBox');
+        if (mapCard) {
+            mapCard.classList.add('highlight-pulse');
+            setTimeout(() => {
+                mapCard.classList.remove('highlight-pulse');
+            }, 1600);
+        }
+    }
+
+    const toastAlert = document.getElementById('toastAlert');
+    if (toastAlert) {
+        setTimeout(() => {
+            toastAlert.style.opacity = '0';
+            setTimeout(() => toastAlert.remove(), 400);
+        }, 4000);
+    }
+</script>
 
 <?php include 'includes/footer.php'; ?>
