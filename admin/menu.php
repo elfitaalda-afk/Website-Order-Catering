@@ -7,20 +7,80 @@ if (!isset($_SESSION['id_user']) || ($_SESSION['role'] ?? '') !== 'admin') {
 }
 
 $kolom_menu = [];
-try {
-    $res_km = mysqli_query($conn, "SHOW COLUMNS FROM menu");
-    if ($res_km) {
-        while ($c = mysqli_fetch_assoc($res_km)) {
-            $kolom_menu[] = $c['Field'];
-        }
+$res_km = mysqli_query($conn, "SHOW COLUMNS FROM menu");
+if ($res_km) {
+    while ($c = mysqli_fetch_assoc($res_km)) {
+        $kolom_menu[] = $c['Field'];
     }
-} catch (Throwable $e) {
 }
 
-$col_min = in_array('minimal_order', $kolom_menu) ? 'minimal_order' : (in_array('min_order', $kolom_menu) ? 'min_order' : '');
-$col_img = in_array('gambar', $kolom_menu) ? 'gambar' : (in_array('foto', $kolom_menu) ? 'foto' : '');
-$col_kat = in_array('kategori', $kolom_menu) ? 'kategori' : '';
-$col_des = in_array('deskripsi', $kolom_menu) ? 'deskripsi' : '';
+$col_harga = 'harga';
+foreach (['harga', 'harga_per_porsi', 'harga_menu', 'harga_satuan', 'harga_porsi', 'price'] as $k) {
+    if (in_array($k, $kolom_menu)) {
+        $col_harga = $k;
+        break;
+    }
+}
+
+$col_img = '';
+foreach (['foto_menu', 'gambar_menu', 'foto', 'gambar', 'image', 'img', 'photo', 'thumbnail'] as $k) {
+    if (in_array($k, $kolom_menu)) {
+        $col_img = $k;
+        break;
+    }
+}
+
+if ($col_img === '') {
+    if (mysqli_query($conn, "ALTER TABLE menu ADD COLUMN foto_menu VARCHAR(255) NULL")) {
+        $col_img = 'foto_menu';
+    }
+}
+
+$col_kat = '';
+foreach (['kategori', 'kategori_menu', 'jenis'] as $k) {
+    if (in_array($k, $kolom_menu)) {
+        $col_kat = $k;
+        break;
+    }
+}
+
+$col_des = '';
+foreach (['deskripsi', 'deskripsi_menu', 'keterangan', 'detail'] as $k) {
+    if (in_array($k, $kolom_menu)) {
+        $col_des = $k;
+        break;
+    }
+}
+
+$col_min = '';
+foreach (['minimal_order', 'min_order', 'minimal_porsi', 'min_porsi'] as $k) {
+    if (in_array($k, $kolom_menu)) {
+        $col_min = $k;
+        break;
+    }
+}
+
+function cariUrlFotoMenu($nama_file)
+{
+    if (empty($nama_file)) {
+        return '';
+    }
+    if (preg_match('/^https?:\/\//i', $nama_file)) {
+        return $nama_file;
+    }
+    $kandidat = [
+        '../assets/img/' . $nama_file,
+        '../uploads/' . $nama_file,
+        '../uploads/menu/' . $nama_file,
+        '../' . ltrim($nama_file, '/')
+    ];
+    foreach ($kandidat as $path) {
+        if (file_exists($path)) {
+            return $path;
+        }
+    }
+    return '../assets/img/' . $nama_file;
+}
 
 $pesan = '';
 $error = '';
@@ -28,7 +88,16 @@ $error = '';
 if (isset($_GET['hapus'])) {
     $id_hapus = (int) $_GET['hapus'];
     if ($id_hapus > 0) {
+        $q_old = mysqli_query($conn, "SELECT * FROM menu WHERE id_menu = $id_hapus LIMIT 1");
+        $old_row = $q_old ? mysqli_fetch_assoc($q_old) : null;
+
         if (mysqli_query($conn, "DELETE FROM menu WHERE id_menu = $id_hapus")) {
+            if ($old_row && $col_img !== '' && !empty($old_row[$col_img])) {
+                $file_lama = '../assets/img/' . basename($old_row[$col_img]);
+                if (file_exists($file_lama)) {
+                    @unlink($file_lama);
+                }
+            }
             $pesan = "Menu berhasil dihapus.";
         } else {
             $error = "Menu tidak dapat dihapus karena sudah terhubung dengan data pesanan.";
@@ -45,65 +114,86 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['simpan_menu'])) {
     $min_order = max(1, (int) ($_POST['minimal_order'] ?? 10));
 
     $nama_file_gambar = '';
-    if ($col_img !== '' && isset($_FILES['gambar']) && $_FILES['gambar']['error'] === UPLOAD_ERR_OK) {
-        $ext = strtolower(pathinfo($_FILES['gambar']['name'], PATHINFO_EXTENSION));
-        if (in_array($ext, ['jpg', 'jpeg', 'png', 'webp'])) {
-            $nama_file_gambar = 'menu_' . time() . '_' . rand(100, 999) . '.' . $ext;
-            $tujuan = '../assets/img/' . $nama_file_gambar;
-            if (!is_dir('../assets/img')) {
-                mkdir('../assets/img', 0777, true);
+    if (isset($_FILES['foto_menu']) && $_FILES['foto_menu']['error'] !== UPLOAD_ERR_NO_FILE) {
+        if ($_FILES['foto_menu']['error'] === UPLOAD_ERR_OK) {
+            $ext = strtolower(pathinfo($_FILES['foto_menu']['name'], PATHINFO_EXTENSION));
+            if (in_array($ext, ['jpg', 'jpeg', 'png', 'webp'])) {
+                $nama_file_gambar = 'menu_' . time() . '_' . rand(100, 999) . '.' . $ext;
+                if (!is_dir('../assets/img')) {
+                    mkdir('../assets/img', 0777, true);
+                }
+                $tujuan = '../assets/img/' . $nama_file_gambar;
+                if (move_uploaded_file($_FILES['foto_menu']['tmp_name'], $tujuan)) {
+                    if (is_dir('../uploads')) {
+                        @copy($tujuan, '../uploads/' . $nama_file_gambar);
+                    }
+                    if (is_dir('../uploads/menu')) {
+                        @copy($tujuan, '../uploads/menu/' . $nama_file_gambar);
+                    }
+                } else {
+                    $error = "Gagal menyimpan file foto ke folder server.";
+                }
+            } else {
+                $error = "Format foto harus JPG, JPEG, PNG, atau WEBP.";
             }
-            move_uploaded_file($_FILES['gambar']['tmp_name'], $tujuan);
+        } else {
+            $error = "Gagal mengunggah foto. Pastikan ukuran file tidak terlalu besar.";
         }
     }
 
-    if ($nama_menu === '' || $harga <= 0) {
-        $error = "Nama menu dan harga wajib diisi dengan benar.";
-    } else {
-        if ($id_edit > 0) {
-            $sets = ["nama_menu = '$nama_menu'", "harga = $harga"];
-            if ($col_kat !== '') {
-                $sets[] = "$col_kat = '$kategori'";
-            }
-            if ($col_des !== '') {
-                $sets[] = "$col_des = '$deskripsi'";
-            }
-            if ($col_min !== '') {
-                $sets[] = "$col_min = $min_order";
-            }
-            if ($col_img !== '' && $nama_file_gambar !== '') {
-                $sets[] = "$col_img = '$nama_file_gambar'";
-            }
-            $sql = "UPDATE menu SET " . implode(', ', $sets) . " WHERE id_menu = $id_edit";
-            if (mysqli_query($conn, $sql)) {
-                $pesan = "Perubahan menu berhasil disimpan.";
-            } else {
-                $error = "Gagal memperbarui menu.";
-            }
+    if ($error === '') {
+        if ($nama_menu === '' || $harga <= 0) {
+            $error = "Nama menu dan harga wajib diisi dengan benar.";
         } else {
-            $fields = ['nama_menu', 'harga'];
-            $values = ["'$nama_menu'", $harga];
-            if ($col_kat !== '') {
-                $fields[] = $col_kat;
-                $values[] = "'$kategori'";
-            }
-            if ($col_des !== '') {
-                $fields[] = $col_des;
-                $values[] = "'$deskripsi'";
-            }
-            if ($col_min !== '') {
-                $fields[] = $col_min;
-                $values[] = $min_order;
-            }
-            if ($col_img !== '') {
-                $fields[] = $col_img;
-                $values[] = "'" . ($nama_file_gambar !== '' ? $nama_file_gambar : 'default.jpg') . "'";
-            }
-            $sql = "INSERT INTO menu (" . implode(', ', $fields) . ") VALUES (" . implode(', ', $values) . ")";
-            if (mysqli_query($conn, $sql)) {
-                $pesan = "Menu baru berhasil ditambahkan.";
+            if ($id_edit > 0) {
+                $sets = ["nama_menu = '$nama_menu'", "$col_harga = $harga"];
+                if ($col_kat !== '') {
+                    $sets[] = "$col_kat = '$kategori'";
+                }
+                if ($col_des !== '') {
+                    $sets[] = "$col_des = '$deskripsi'";
+                }
+                if ($col_min !== '') {
+                    $sets[] = "$col_min = $min_order";
+                }
+                if ($col_img !== '' && $nama_file_gambar !== '') {
+                    $sets[] = "$col_img = '$nama_file_gambar'";
+                }
+                $sql = "UPDATE menu SET " . implode(', ', $sets) . " WHERE id_menu = $id_edit";
+                if (mysqli_query($conn, $sql)) {
+                    $pesan = "Perubahan menu dan foto berhasil disimpan.";
+                } else {
+                    $error = "Gagal memperbarui menu: " . mysqli_error($conn);
+                }
             } else {
-                $error = "Gagal menambahkan menu baru.";
+                $fields = ['nama_menu', $col_harga];
+                $values = ["'$nama_menu'", $harga];
+                if (in_array('status_menu', $kolom_menu)) {
+                    $fields[] = 'status_menu';
+                    $values[] = "'Tersedia'";
+                }
+                if ($col_kat !== '') {
+                    $fields[] = $col_kat;
+                    $values[] = "'$kategori'";
+                }
+                if ($col_des !== '') {
+                    $fields[] = $col_des;
+                    $values[] = "'$deskripsi'";
+                }
+                if ($col_min !== '') {
+                    $fields[] = $col_min;
+                    $values[] = $min_order;
+                }
+                if ($col_img !== '') {
+                    $fields[] = $col_img;
+                    $values[] = "'$nama_file_gambar'";
+                }
+                $sql = "INSERT INTO menu (" . implode(', ', $fields) . ") VALUES (" . implode(', ', $values) . ")";
+                if (mysqli_query($conn, $sql)) {
+                    $pesan = "Menu baru berhasil ditambahkan.";
+                } else {
+                    $error = "Gagal menambahkan menu baru: " . mysqli_error($conn);
+                }
             }
         }
     }
@@ -124,6 +214,11 @@ if ($q_menu) {
     while ($m = mysqli_fetch_assoc($q_menu)) {
         $daftar_menu[] = $m;
     }
+}
+
+$foto_edit_url = '';
+if ($data_edit && $col_img !== '' && !empty($data_edit[$col_img])) {
+    $foto_edit_url = cariUrlFotoMenu($data_edit[$col_img]);
 }
 ?>
 <!DOCTYPE html>
@@ -164,7 +259,7 @@ if ($q_menu) {
                     </a>
                     <a href="pesanan.php?filter=jadwal" class="admin-nav-link">
                         <span>📅</span>
-                        <span>Jadwal Produksi & Kirim</span>
+                        <span>Jadwal Produksi &amp; Kirim</span>
                     </a>
                     <a href="pelanggan.php" class="admin-nav-link">
                         <span>👥</span>
@@ -187,7 +282,7 @@ if ($q_menu) {
             <div class="page-topbar">
                 <div>
                     <h1>Kelola Menu Katering</h1>
-                    <p>Tambah, ubah, atau hapus daftar menu yang tampil di halaman pelanggan.</p>
+                    <p>Tambah, ubah, foto makanan, atau hapus daftar menu yang tampil di website.</p>
                 </div>
             </div>
 
@@ -225,13 +320,13 @@ if ($q_menu) {
 
                         <div class="form-group">
                             <label class="form-label">Harga per Porsi (Rp)</label>
-                            <input type="number" name="harga" class="form-control" required min="1000" value="<?php echo htmlspecialchars($data_edit['harga'] ?? ''); ?>" placeholder="25000">
+                            <input type="number" name="harga" class="form-control" required min="1000" value="<?php echo htmlspecialchars((string) ($data_edit[$col_harga] ?? '')); ?>" placeholder="25000">
                         </div>
 
                         <?php if ($col_min !== ''): ?>
                             <div class="form-group">
                                 <label class="form-label">Minimal Order (Porsi)</label>
-                                <input type="number" name="minimal_order" class="form-control" min="1" value="<?php echo htmlspecialchars($data_edit[$col_min] ?? '10'); ?>">
+                                <input type="number" name="minimal_order" class="form-control" min="1" value="<?php echo htmlspecialchars((string) ($data_edit[$col_min] ?? '10')); ?>">
                             </div>
                         <?php endif; ?>
 
@@ -242,12 +337,16 @@ if ($q_menu) {
                             </div>
                         <?php endif; ?>
 
-                        <?php if ($col_img !== ''): ?>
-                            <div class="form-group">
-                                <label class="form-label">Foto Menu</label>
-                                <input type="file" name="gambar" class="form-control" accept="image/*">
+                        <div class="form-group">
+                            <label class="form-label"><?php echo $data_edit ? 'Foto Makanan (Ganti Foto)' : 'Foto Makanan'; ?></label>
+                            <div style="margin-bottom:8px;">
+                                <img id="previewFotoMenu" src="<?php echo htmlspecialchars($foto_edit_url); ?>" alt="Preview Foto Menu" style="<?php echo $foto_edit_url !== '' ? 'display:block;' : 'display:none;'; ?> width:100%; max-height:160px; object-fit:cover; border-radius:10px; border:1px solid #E2DDD5;">
                             </div>
-                        <?php endif; ?>
+                            <input type="file" name="foto_menu" id="inputFotoMenu" class="form-control" accept="image/jpeg,image/png,image/webp">
+                            <?php if ($data_edit): ?>
+                                <small style="display:block; margin-top:4px; color:#6B6560; font-size:0.78rem;">Biarkan kosong jika tidak ingin mengganti foto saat ini.</small>
+                            <?php endif; ?>
+                        </div>
 
                         <button type="submit" name="simpan_menu" class="btn btn-primary btn-block">
                             <?php echo $data_edit ? 'Simpan Perubahan Menu' : 'Tambahkan Menu'; ?>
@@ -265,9 +364,7 @@ if ($q_menu) {
                             <thead>
                                 <tr>
                                     <th>No</th>
-                                    <?php if ($col_img !== ''): ?>
-                                        <th>Foto</th>
-                                    <?php endif; ?>
+                                    <th>Foto</th>
                                     <th>Nama Menu</th>
                                     <th>Harga</th>
                                     <?php if ($col_min !== ''): ?>
@@ -279,21 +376,26 @@ if ($q_menu) {
                             <tbody>
                                 <?php if (!empty($daftar_menu)): ?>
                                     <?php $no = 1; foreach ($daftar_menu as $m): ?>
+                                        <?php
+                                            $nama_foto = ($col_img !== '') ? ($m[$col_img] ?? '') : '';
+                                            $url_foto = cariUrlFotoMenu($nama_foto);
+                                        ?>
                                         <tr>
                                             <td><?php echo $no++; ?></td>
-                                            <?php if ($col_img !== ''): ?>
-                                                <td>
-                                                    <?php $img_src = !empty($m[$col_img]) ? '../assets/img/' . $m[$col_img] : '../assets/img/default.jpg'; ?>
-                                                    <img src="<?php echo htmlspecialchars($img_src); ?>" alt="" class="menu-thumb-sm" onerror="this.style.display='none'">
-                                                </td>
-                                            <?php endif; ?>
+                                            <td>
+                                                <?php if ($url_foto !== ''): ?>
+                                                    <img src="<?php echo htmlspecialchars($url_foto); ?>" alt="" class="menu-thumb-sm" onerror="this.style.display='none'">
+                                                <?php else: ?>
+                                                    <div style="width:54px; height:54px; border-radius:10px; background:#F2EFE9; display:flex; align-items:center; justify-content:center; font-size:1.2rem;">🍱</div>
+                                                <?php endif; ?>
+                                            </td>
                                             <td>
                                                 <strong><?php echo htmlspecialchars($m['nama_menu']); ?></strong>
                                                 <?php if ($col_kat !== '' && !empty($m[$col_kat])): ?>
                                                     <div style="font-size:0.78rem; color:#6B6560;"><?php echo htmlspecialchars($m[$col_kat]); ?></div>
                                                 <?php endif; ?>
                                             </td>
-                                            <td>Rp <?php echo number_format((float) $m['harga'], 0, ',', '.'); ?></td>
+                                            <td>Rp <?php echo number_format((float) ($m[$col_harga] ?? 0), 0, ',', '.'); ?></td>
                                             <?php if ($col_min !== ''): ?>
                                                 <td><?php echo (int) ($m[$col_min] ?? 1); ?> porsi</td>
                                             <?php endif; ?>
@@ -315,5 +417,24 @@ if ($q_menu) {
             </div>
         </main>
     </div>
+
+    <script>
+        const inputFotoMenu = document.getElementById('inputFotoMenu');
+        const previewFotoMenu = document.getElementById('previewFotoMenu');
+
+        if (inputFotoMenu && previewFotoMenu) {
+            inputFotoMenu.addEventListener('change', function () {
+                const file = this.files[0];
+                if (file) {
+                    const reader = new FileReader();
+                    reader.onload = function (e) {
+                        previewFotoMenu.src = e.target.result;
+                        previewFotoMenu.style.display = 'block';
+                    };
+                    reader.readAsDataURL(file);
+                }
+            });
+        }
+    </script>
 </body>
 </html>

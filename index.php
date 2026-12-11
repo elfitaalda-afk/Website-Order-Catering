@@ -173,8 +173,18 @@ include 'includes/navbar.php';
                  data-nama="<?php echo htmlspecialchars(strtolower($menu['nama_menu'] . ' ' . $menu['deskripsi'])); ?>"
                  data-kategori="<?php echo htmlspecialchars($kat_lower); ?>">
             <div class="menu-visual">
-                <?php if (!empty($menu['gambar']) && file_exists('uploads/menu/' . $menu['gambar'])): ?>
-                    <img src="<?php echo BASE_URL; ?>/uploads/menu/<?php echo htmlspecialchars($menu['gambar']); ?>" alt="<?php echo htmlspecialchars($menu['nama_menu']); ?>" class="menu-thumb">
+                <?php
+                    $url_foto_menu = '';
+                    if (!empty($menu['gambar'])) {
+                        if (file_exists('uploads/menu/' . $menu['gambar'])) {
+                            $url_foto_menu = BASE_URL . '/uploads/menu/' . $menu['gambar'];
+                        } elseif (file_exists('assets/img/' . $menu['gambar'])) {
+                            $url_foto_menu = BASE_URL . '/assets/img/' . $menu['gambar'];
+                        }
+                    }
+                ?>
+                <?php if ($url_foto_menu !== ''): ?>
+                    <img src="<?php echo htmlspecialchars($url_foto_menu); ?>" alt="<?php echo htmlspecialchars($menu['nama_menu']); ?>" class="menu-thumb">
                 <?php else: ?>
                     <div class="menu-emoji-art"><?php echo $menu['ikon']; ?></div>
                 <?php endif; ?>
