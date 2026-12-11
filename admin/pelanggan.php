@@ -22,28 +22,43 @@ foreach (['status_pesanan', 'status'] as $k) {
     }
 }
 
-$col_bayar = '';
-foreach (['metode_pembayaran', 'metode_bayar', 'pembayaran', 'jenis_pembayaran', 'cara_bayar', 'bank', 'tipe_pembayaran'] as $k) {
-    if (in_array($k, $kolom_pesanan)) {
-        $col_bayar = $k;
-        break;
-    }
-}
-
 $ada_tabel_pembayaran = false;
-$col_bayar_tabel = '';
 $cek_tbl_bayar = mysqli_query($conn, "SHOW TABLES LIKE 'pembayaran'");
 if ($cek_tbl_bayar && mysqli_num_rows($cek_tbl_bayar) > 0) {
     $ada_tabel_pembayaran = true;
-    $res_kb = mysqli_query($conn, "SHOW COLUMNS FROM pembayaran");
-    if ($res_kb) {
-        while ($cb = mysqli_fetch_assoc($res_kb)) {
-            if (in_array($cb['Field'], ['metode_pembayaran', 'metode', 'jenis_pembayaran', 'bank', 'nama_bank', 'cara_bayar'])) {
-                $col_bayar_tabel = $cb['Field'];
-                break;
+}
+
+function ekstrakMetodeBayar($baris_data)
+{
+    $hasil = [];
+    if (!is_array($baris_data)) {
+        return $hasil;
+    }
+
+    foreach ($baris_data as $kolom => $nilai) {
+        $val = trim((string) ($nilai ?? ''));
+        if ($val === '' || is_numeric($val)) {
+            continue;
+        }
+        if (preg_match('/\.(jpg|jpeg|png|webp|gif|pdf)$/i', $val)) {
+            continue;
+        }
+
+        $k_low = strtolower($kolom);
+        if (strpos($k_low, 'id_') === 0) {
+            continue;
+        }
+        if (preg_match('/(bukti|foto|gambar|file|status|tgl|tanggal|waktu|created|updated|jumlah|nominal|total|harga|alamat|catatan|alasan|nama_lengkap|email|whatsapp)/', $k_low)) {
+            continue;
+        }
+        if (preg_match('/(metode|bank|bayar|pembayaran|transfer|rekening|via|channel|jenis|tipe|ewallet)/', $k_low)) {
+            if (!in_array($val, $hasil)) {
+                $hasil[] = $val;
             }
         }
     }
+
+    return $hasil;
 }
 
 $pesan_sukses = '';
@@ -136,19 +151,38 @@ if ($q) {
                 }
                 $idx++;
 
-                $ket_bayar = '';
-                if ($col_bayar !== '' && !empty($ord[$col_bayar])) {
-                    $ket_bayar = trim($ord[$col_bayar]);
-                } elseif ($ada_tabel_pembayaran && $col_bayar_tabel !== '') {
+                $kandidat_via = [];
+                if ($ada_tabel_pembayaran) {
                     $idp = (int) $ord['id_pesanan'];
-                    $q_pb = mysqli_query($conn, "SELECT $col_bayar_tabel FROM pembayaran WHERE id_pesanan = $idp LIMIT 1");
-                    if ($q_pb && $r_pb = mysqli_fetch_assoc($q_pb)) {
-                        $ket_bayar = trim($r_pb[$col_bayar_tabel] ?? '');
+                    $q_pb = mysqli_query($conn, "SELECT * FROM pembayaran WHERE id_pesanan = $idp ORDER BY 1 DESC");
+                    if ($q_pb) {
+                        while ($r_pb = mysqli_fetch_assoc($q_pb)) {
+                            foreach (ekstrakMetodeBayar($r_pb) as $v_pb) {
+                                if (!in_array($v_pb, $kandidat_via)) {
+                                    $kandidat_via[] = $v_pb;
+                                }
+                            }
+                        }
                     }
                 }
 
-                if ($ket_bayar !== '' && !in_array($ket_bayar, $metode_bayar_list)) {
-                    $metode_bayar_list[] = $ket_bayar;
+                foreach (ekstrakMetodeBayar($ord) as $v_ord) {
+                    if (!in_array($v_ord, $kandidat_via)) {
+                        $kandidat_via[] = $v_ord;
+                    }
+                }
+
+                foreach ($kandidat_via as $kv) {
+                    $adalah_duplikat_pendek = false;
+                    foreach ($kandidat_via as $pembanding) {
+                        if ($kv !== $pembanding && stripos($pembanding, $kv) !== false) {
+                            $adalah_duplikat_pendek = true;
+                            break;
+                        }
+                    }
+                    if (!$adalah_duplikat_pendek && !in_array($kv, $metode_bayar_list)) {
+                        $metode_bayar_list[] = $kv;
+                    }
                 }
             }
         }
@@ -165,7 +199,7 @@ if ($q) {
             }
         }
 
-        $row['info_pembayaran']    = !empty($metode_bayar_list) ? implode(', ', $metode_bayar_list) : ((int) $row['jumlah_order'] > 0 ? 'Transfer / Tunai' : '-');
+        $row['metode_bayar_list']  = $metode_bayar_list;
         $row['id_pesanan_terbaru'] = $pesanan_terakhir_id;
         $row['status_terbaru']     = $status_terakhir;
         $row['wa_link']            = $wa_link_row;
@@ -284,8 +318,14 @@ if ($q) {
                                             <span class="badge-status badge-sage"><?php echo (int) ($p['jumlah_order'] ?? 0); ?> Pesanan</span>
                                         </td>
                                         <td>
-                                            <?php if ($p['info_pembayaran'] !== '-'): ?>
-                                                <span class="badge-status badge-amber">💳 <?php echo htmlspecialchars($p['info_pembayaran']); ?></span>
+                                            <?php if (!empty($p['metode_bayar_list'])): ?>
+                                                <div style="display:flex; flex-direction:column; gap:4px; align-items:flex-start;">
+                                                    <?php foreach ($p['metode_bayar_list'] as $via): ?>
+                                                        <span class="badge-status badge-amber">💳 <?php echo htmlspecialchars($via); ?></span>
+                                                    <?php endforeach; ?>
+                                                </div>
+                                            <?php elseif ((int) ($p['jumlah_order'] ?? 0) > 0): ?>
+                                                <span style="color:#6B6560; font-size:0.84rem;">Belum konfirmasi bayar</span>
                                             <?php else: ?>
                                                 <span style="color:#6B6560; font-size:0.84rem;">Belum ada transaksi</span>
                                             <?php endif; ?>
