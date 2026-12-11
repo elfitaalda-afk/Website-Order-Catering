@@ -1,22 +1,23 @@
 <?php
-// Memulai session jika belum aktif (untuk login & keranjang belanja)
+ini_set('display_errors', 1);
+ini_set('display_startup_errors', 1);
+error_reporting(E_ALL);
+
 if (session_status() === PHP_SESSION_NONE) {
     session_start();
 }
 
-// Mengatur zona waktu ke WIB agar perhitungan jam bayar & jadwal acara akurat
 date_default_timezone_set('Asia/Jakarta');
 
-// URL utama website (sesuaikan jika nama folder di htdocs berbeda)
 define('BASE_URL', 'http://localhost/Website-Order-Catering');
 
-// Konfigurasi koneksi database MySQL XAMPP
-$host     = "localhost";
+$host     = "127.0.0.1";
 $username = "root";
 $password = "";
 $database = "db_njam_njam_kitchen";
+$port     = 3307;
 
-$conn = mysqli_connect($host, $username, $password, $database);
+$conn = mysqli_connect($host, $username, $password, $database, $port);
 
 if (!$conn) {
     die("Koneksi ke database gagal: " . mysqli_connect_error());
