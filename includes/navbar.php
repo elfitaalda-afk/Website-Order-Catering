@@ -17,17 +17,18 @@ if (!empty($_SESSION['keranjang']) && is_array($_SESSION['keranjang'])) {
         <div class="brand-box">
             <div class="brand-flower" aria-hidden="true">
                 <svg viewBox="0 0 64 64" width="44" height="44">
-                    <circle cx="32" cy="14" r="10" fill="#F9A8D4" stroke="#1E293B" stroke-width="2.5"/>
-                    <circle cx="48" cy="24" r="10" fill="#F9A8D4" stroke="#1E293B" stroke-width="2.5"/>
-                    <circle cx="44" cy="43" r="10" fill="#F9A8D4" stroke="#1E293B" stroke-width="2.5"/>
-                    <circle cx="20" cy="43" r="10" fill="#F9A8D4" stroke="#1E293B" stroke-width="2.5"/>
-                    <circle cx="16" cy="24" r="10" fill="#F9A8D4" stroke="#1E293B" stroke-width="2.5"/>
-                    <circle cx="32" cy="31" r="9" fill="#FDE047" stroke="#1E293B" stroke-width="2.5"/>
+                    <circle cx="32" cy="14" r="10" fill="#FDBA74" stroke="#431407" stroke-width="2.5"/>
+                    <circle cx="48" cy="24" r="10" fill="#FDBA74" stroke="#431407" stroke-width="2.5"/>
+                    <circle cx="44" cy="43" r="10" fill="#FDBA74" stroke="#431407" stroke-width="2.5"/>
+                    <circle cx="20" cy="43" r="10" fill="#FDBA74" stroke="#431407" stroke-width="2.5"/>
+                    <circle cx="16" cy="24" r="10" fill="#FDBA74" stroke="#431407" stroke-width="2.5"/>
+                    <circle cx="32" cy="31" r="9" fill="#FDE047" stroke="#431407" stroke-width="2.5"/>
                 </svg>
             </div>
             <div class="brand-title">
                 <span>Aldaura</span>
                 <span>Space</span>
+                <small class="brand-sub">Catering & Kitchen</small>
             </div>
         </div>
 
@@ -54,24 +55,24 @@ if (!empty($_SESSION['keranjang']) && is_array($_SESSION['keranjang'])) {
                 <span class="nav-icon">📍</span>
                 <span class="nav-text-stack">
                     <strong>Lokasi Dapur</strong>
-                    <small>(Aktif &amp; Jelas)</small>
+                    <small>(Aktif & Jelas)</small>
                 </span>
             </a>
 
             <a href="<?php echo BASE_URL; ?>/pelanggan/pesanan_saya.php" class="nav-item">
                 <span class="nav-icon">📅</span>
-                <span>Jadwal</span>
+                <span>Jadwal Acara</span>
             </a>
 
             <a href="<?php echo BASE_URL; ?>/pelanggan/profil.php" class="nav-item <?php echo ($halaman_aktif === 'profil.php') ? 'active' : ''; ?>">
                 <span class="nav-icon">👤</span>
-                <span>Profil</span>
+                <span>Profil Saya</span>
             </a>
         </nav>
     </div>
 
-    <?php if (isset($_SESSION['user_id'])): ?>
-        <a href="<?php echo BASE_URL; ?>/logout.php" class="btn-keluar">
+    <?php if (isset($_SESSION['id_user'])): ?>
+        <a href="<?php echo BASE_URL; ?>/logout.php" class="btn-keluar" onclick="return confirm('Yakin ingin keluar dari akun?')">
             <span>🚪</span>
             <span>Keluar</span>
         </a>
