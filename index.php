@@ -60,7 +60,7 @@ if ($query_user && mysqli_num_rows($query_user) > 0) {
 }
 
 $toko = getProfilToko($conn);
-$nama_toko   = !empty($toko['nama_toko']) ? $toko['nama_toko'] : 'Aldaura Space';
+$nama_toko   = !empty($toko['nama_toko']) ? $toko['nama_toko'] : 'Njam Njam Kitchen';
 $min_hari    = (int) ($toko['minimal_hari_pesan'] ?? 1);
 $kuota_hari  = (int) ($toko['kuota_porsi_harian'] ?? 100);
 $no_wa       = '6281234567890';
