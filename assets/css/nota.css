@@ -1,0 +1,81 @@
+/* =========================================================
+   STYLING KHUSUS CETAK NOTA DIGITAL
+   ========================================================= */
+.nota-wrapper {
+    max-width: 720px;
+    margin: 24px auto;
+    background: #fff;
+    border: 1px solid var(--border-color);
+    border-radius: 16px;
+    padding: 32px;
+    box-shadow: var(--shadow);
+}
+
+.nota-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    border-bottom: 2px solid var(--primary);
+    padding-bottom: 18px;
+    margin-bottom: 20px;
+    gap: 16px;
+}
+
+.nota-brand h2 {
+    color: var(--primary);
+    font-size: 1.4rem;
+    margin-bottom: 4px;
+}
+
+.nota-brand p {
+    font-size: 0.85rem;
+    color: var(--text-muted);
+}
+
+.nota-title {
+    text-align: right;
+}
+
+.nota-title h3 {
+    font-size: 1.2rem;
+    letter-spacing: 1px;
+    color: var(--text-main);
+}
+
+.nota-meta {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 16px;
+    margin-bottom: 22px;
+    font-size: 0.9rem;
+}
+
+.nota-footer {
+    margin-top: 26px;
+    padding-top: 16px;
+    border-top: 1px dashed var(--border-color);
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font-size: 0.85rem;
+    color: var(--text-muted);
+}
+
+@media print {
+    body {
+        background: #fff;
+    }
+    .navbar, .footer, .no-print {
+        display: none !important;
+    }
+    .main-content {
+        padding: 0;
+    }
+    .nota-wrapper {
+        box-shadow: none;
+        border: none;
+        margin: 0;
+        padding: 0;
+        max-width: 100%;
+    }
+}
