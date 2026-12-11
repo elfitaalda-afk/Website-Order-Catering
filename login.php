@@ -2,7 +2,7 @@
 require_once 'config/koneksi.php';
 require_once 'config/fungsi.php';
 
-if (isset($_SESSION['id_user'])) {
+if (isset($_SESSION['id_user'], $_SESSION['role']) && in_array($_SESSION['role'], ['admin', 'pelanggan'])) {
     if ($_SESSION['role'] === 'admin') {
         header("Location: " . BASE_URL . "/admin/dashboard.php");
     } else {
