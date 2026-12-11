@@ -48,7 +48,7 @@ if (!empty($_SESSION['keranjang']) && is_array($_SESSION['keranjang'])) {
                     <?php endif; ?>
                 </a>
 
-                <a href="<?php echo BASE_URL; ?>/pelanggan/pesanan.php" class="nav-item <?php echo ($halaman_sekarang === 'pesanan.php') ? 'active' : ''; ?>">
+               <a href="<?php echo BASE_URL; ?>/pelanggan/pesanan_saya.php" class="nav-item <?php echo in_array($halaman_sekarang, ['pesanan_saya.php', 'detail_pesanan.php', 'cetak_nota.php', 'beri_ulasan.php']) ? 'active' : ''; ?>">
                     <span>📦</span>
                     <span>Pesanan Saya</span>
                 </a>
