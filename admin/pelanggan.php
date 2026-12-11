@@ -6,11 +6,170 @@ if (!isset($_SESSION['id_user']) || ($_SESSION['role'] ?? '') !== 'admin') {
     exit;
 }
 
+$kolom_pesanan = [];
+$res_kp = mysqli_query($conn, "SHOW COLUMNS FROM pesanan");
+if ($res_kp) {
+    while ($c = mysqli_fetch_assoc($res_kp)) {
+        $kolom_pesanan[] = $c['Field'];
+    }
+}
+
+$col_status = '';
+foreach (['status_pesanan', 'status'] as $k) {
+    if (in_array($k, $kolom_pesanan)) {
+        $col_status = $k;
+        break;
+    }
+}
+
+$col_bayar = '';
+foreach (['metode_pembayaran', 'metode_bayar', 'pembayaran', 'jenis_pembayaran', 'cara_bayar', 'bank', 'tipe_pembayaran'] as $k) {
+    if (in_array($k, $kolom_pesanan)) {
+        $col_bayar = $k;
+        break;
+    }
+}
+
+$ada_tabel_pembayaran = false;
+$col_bayar_tabel = '';
+$cek_tbl_bayar = mysqli_query($conn, "SHOW TABLES LIKE 'pembayaran'");
+if ($cek_tbl_bayar && mysqli_num_rows($cek_tbl_bayar) > 0) {
+    $ada_tabel_pembayaran = true;
+    $res_kb = mysqli_query($conn, "SHOW COLUMNS FROM pembayaran");
+    if ($res_kb) {
+        while ($cb = mysqli_fetch_assoc($res_kb)) {
+            if (in_array($cb['Field'], ['metode_pembayaran', 'metode', 'jenis_pembayaran', 'bank', 'nama_bank', 'cara_bayar'])) {
+                $col_bayar_tabel = $cb['Field'];
+                break;
+            }
+        }
+    }
+}
+
+$pesan_sukses = '';
+$pesan_error  = '';
+$link_wa_konfirmasi = '';
+$nama_wa_konfirmasi = '';
+
+if (isset($_GET['hapus'])) {
+    $id_hapus = (int) $_GET['hapus'];
+    if ($id_hapus > 0) {
+        $q_cek_user = mysqli_query($conn, "SELECT id_user, nama_lengkap FROM users WHERE id_user = $id_hapus AND role = 'pelanggan' LIMIT 1");
+        if ($q_cek_user && mysqli_num_rows($q_cek_user) > 0) {
+            $u_del = mysqli_fetch_assoc($q_cek_user);
+
+            $q_ids = mysqli_query($conn, "SELECT id_pesanan FROM pesanan WHERE id_user = $id_hapus");
+            $list_id_pesanan = [];
+            if ($q_ids) {
+                while ($rp = mysqli_fetch_assoc($q_ids)) {
+                    $list_id_pesanan[] = (int) $rp['id_pesanan'];
+                }
+            }
+
+            if (!empty($list_id_pesanan)) {
+                $in_ids = implode(',', $list_id_pesanan);
+                @mysqli_query($conn, "DELETE FROM detail_pesanan WHERE id_pesanan IN ($in_ids)");
+                if ($ada_tabel_pembayaran) {
+                    @mysqli_query($conn, "DELETE FROM pembayaran WHERE id_pesanan IN ($in_ids)");
+                }
+                @mysqli_query($conn, "DELETE FROM pesanan WHERE id_user = $id_hapus");
+            }
+
+            if (mysqli_query($conn, "DELETE FROM users WHERE id_user = $id_hapus AND role = 'pelanggan'")) {
+                $pesan_sukses = "Data pelanggan \"" . $u_del['nama_lengkap'] . "\" berhasil dihapus.";
+            } else {
+                $pesan_error = "Gagal menghapus data pelanggan: " . mysqli_error($conn);
+            }
+        } else {
+            $pesan_error = "Data pelanggan tidak ditemukan.";
+        }
+    }
+}
+
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['konfirmasi_kirim'])) {
+    $id_pelanggan_kirim = (int) ($_POST['id_user'] ?? 0);
+    $id_pesanan_kirim   = (int) ($_POST['id_pesanan'] ?? 0);
+
+    if ($id_pelanggan_kirim > 0) {
+        $q_u = mysqli_query($conn, "SELECT nama_lengkap, no_whatsapp FROM users WHERE id_user = $id_pelanggan_kirim LIMIT 1");
+        $data_u = $q_u ? mysqli_fetch_assoc($q_u) : null;
+
+        if ($id_pesanan_kirim > 0 && $col_status !== '') {
+            mysqli_query($conn, "UPDATE pesanan SET $col_status = 'Dikirim' WHERE id_pesanan = $id_pesanan_kirim AND id_user = $id_pelanggan_kirim");
+        } elseif ($col_status !== '') {
+            mysqli_query($conn, "UPDATE pesanan SET $col_status = 'Dikirim' WHERE id_user = $id_pelanggan_kirim AND $col_status NOT IN ('Selesai', 'Dibatalkan') ORDER BY id_pesanan DESC LIMIT 1");
+        }
+
+        $nama_p = $data_u['nama_lengkap'] ?? 'Pelanggan';
+        $pesan_sukses = "Status pesanan untuk " . $nama_p . " telah dikonfirmasi menjadi Dikirim.";
+
+        if (!empty($data_u['no_whatsapp'])) {
+            $wa_bersih = preg_replace('/[^0-9]/', '', $data_u['no_whatsapp']);
+            if (strpos($wa_bersih, '0') === 0) {
+                $wa_bersih = '62' . substr($wa_bersih, 1);
+            }
+            if (!empty($wa_bersih)) {
+                $teks_wa = "Halo Kak " . $nama_p . ", pesanan katering Anda dari Njam Njam Kitchen sudah selesai dimasak dan sedang DIKIRIM ke alamat tujuan. Terima kasih telah memesan!";
+                $link_wa_konfirmasi = "https://wa.me/" . $wa_bersih . "?text=" . urlencode($teks_wa);
+                $nama_wa_konfirmasi = $nama_p;
+            }
+        }
+    }
+}
+
 $daftar_pelanggan = [];
 $q = mysqli_query($conn, "SELECT u.*, (SELECT COUNT(*) FROM pesanan p WHERE p.id_user = u.id_user) AS jumlah_order FROM users u WHERE u.role = 'pelanggan' ORDER BY u.id_user DESC");
 if ($q) {
     while ($row = mysqli_fetch_assoc($q)) {
-        $daftar_pelanggan[] = $row;
+        $id_u = (int) $row['id_user'];
+        $metode_bayar_list = [];
+        $pesanan_terakhir_id = 0;
+        $status_terakhir = '';
+
+        $q_ord = mysqli_query($conn, "SELECT * FROM pesanan WHERE id_user = $id_u ORDER BY id_pesanan DESC");
+        if ($q_ord && mysqli_num_rows($q_ord) > 0) {
+            $idx = 0;
+            while ($ord = mysqli_fetch_assoc($q_ord)) {
+                if ($idx === 0) {
+                    $pesanan_terakhir_id = (int) $ord['id_pesanan'];
+                    $status_terakhir = ($col_status !== '') ? ($ord[$col_status] ?? '') : '';
+                }
+                $idx++;
+
+                $ket_bayar = '';
+                if ($col_bayar !== '' && !empty($ord[$col_bayar])) {
+                    $ket_bayar = trim($ord[$col_bayar]);
+                } elseif ($ada_tabel_pembayaran && $col_bayar_tabel !== '') {
+                    $idp = (int) $ord['id_pesanan'];
+                    $q_pb = mysqli_query($conn, "SELECT $col_bayar_tabel FROM pembayaran WHERE id_pesanan = $idp LIMIT 1");
+                    if ($q_pb && $r_pb = mysqli_fetch_assoc($q_pb)) {
+                        $ket_bayar = trim($r_pb[$col_bayar_tabel] ?? '');
+                    }
+                }
+
+                if ($ket_bayar !== '' && !in_array($ket_bayar, $metode_bayar_list)) {
+                    $metode_bayar_list[] = $ket_bayar;
+                }
+            }
+        }
+
+        $wa_link_row = '';
+        if (!empty($row['no_whatsapp'])) {
+            $wa_num = preg_replace('/[^0-9]/', '', $row['no_whatsapp']);
+            if (strpos($wa_num, '0') === 0) {
+                $wa_num = '62' . substr($wa_num, 1);
+            }
+            if (!empty($wa_num)) {
+                $msg_row = "Halo Kak " . ($row['nama_lengkap'] ?? 'Pelanggan') . ", pesanan katering Anda dari Njam Njam Kitchen sudah DIKIRIM menuju lokasi Anda. Terima kasih!";
+                $wa_link_row = "https://wa.me/" . $wa_num . "?text=" . urlencode($msg_row);
+            }
+        }
+
+        $row['info_pembayaran']    = !empty($metode_bayar_list) ? implode(', ', $metode_bayar_list) : ((int) $row['jumlah_order'] > 0 ? 'Transfer / Tunai' : '-');
+        $row['id_pesanan_terbaru'] = $pesanan_terakhir_id;
+        $row['status_terbaru']     = $status_terakhir;
+        $row['wa_link']            = $wa_link_row;
+        $daftar_pelanggan[]        = $row;
     }
 }
 ?>
@@ -52,7 +211,7 @@ if ($q) {
                     </a>
                     <a href="pesanan.php?filter=jadwal" class="admin-nav-link">
                         <span>📅</span>
-                        <span>Jadwal Produksi & Kirim</span>
+                        <span>Jadwal Produksi &amp; Kirim</span>
                     </a>
                     <a href="pelanggan.php" class="admin-nav-link active">
                         <span>👥</span>
@@ -75,9 +234,24 @@ if ($q) {
             <div class="page-topbar">
                 <div>
                     <h1>Data Pelanggan</h1>
-                    <p>Daftar pelanggan yang terdaftar di Njam Njam Kitchen.</p>
+                    <p>Daftar pelanggan terdaftar, metode pembayaran, konfirmasi pengiriman, dan pengelolaan data.</p>
                 </div>
             </div>
+
+            <?php if ($pesan_sukses !== ''): ?>
+                <div class="alert" style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
+                    <span>✅ <?php echo htmlspecialchars($pesan_sukses); ?></span>
+                    <?php if ($link_wa_konfirmasi !== ''): ?>
+                        <a href="<?php echo htmlspecialchars($link_wa_konfirmasi); ?>" target="_blank" rel="noopener" class="btn btn-sage btn-sm">
+                            💬 Kirim Notifikasi WA ke <?php echo htmlspecialchars($nama_wa_konfirmasi); ?>
+                        </a>
+                    <?php endif; ?>
+                </div>
+            <?php endif; ?>
+
+            <?php if ($pesan_error !== ''): ?>
+                <div class="alert alert-error">⚠️ <?php echo htmlspecialchars($pesan_error); ?></div>
+            <?php endif; ?>
 
             <div class="card">
                 <div class="card-header">
@@ -93,6 +267,9 @@ if ($q) {
                                 <th>Email</th>
                                 <th>No. WhatsApp</th>
                                 <th>Total Pesanan</th>
+                                <th>Info Pembayaran</th>
+                                <th>Konfirmasi Pengiriman</th>
+                                <th>Aksi</th>
                             </tr>
                         </thead>
                         <tbody>
@@ -103,12 +280,53 @@ if ($q) {
                                         <td><strong><?php echo htmlspecialchars($p['nama_lengkap'] ?? '-'); ?></strong></td>
                                         <td><?php echo htmlspecialchars($p['email'] ?? '-'); ?></td>
                                         <td><?php echo htmlspecialchars($p['no_whatsapp'] ?? '-'); ?></td>
-                                        <td><span class="badge-status badge-sage"><?php echo (int) ($p['jumlah_order'] ?? 0); ?> Pesanan</span></td>
+                                        <td>
+                                            <span class="badge-status badge-sage"><?php echo (int) ($p['jumlah_order'] ?? 0); ?> Pesanan</span>
+                                        </td>
+                                        <td>
+                                            <?php if ($p['info_pembayaran'] !== '-'): ?>
+                                                <span class="badge-status badge-amber">💳 <?php echo htmlspecialchars($p['info_pembayaran']); ?></span>
+                                            <?php else: ?>
+                                                <span style="color:#6B6560; font-size:0.84rem;">Belum ada transaksi</span>
+                                            <?php endif; ?>
+                                        </td>
+                                        <td>
+                                            <?php if ((int) $p['jumlah_order'] > 0): ?>
+                                                <div style="display:flex; flex-direction:column; gap:6px; align-items:flex-start;">
+                                                    <?php if ($p['status_terbaru'] === 'Dikirim' || $p['status_terbaru'] === 'Selesai'): ?>
+                                                        <span class="badge-status badge-sage">✅ Sudah Dikirim</span>
+                                                    <?php else: ?>
+                                                        <form method="POST" action="pelanggan.php" style="margin:0;">
+                                                            <input type="hidden" name="id_user" value="<?php echo (int) $p['id_user']; ?>">
+                                                            <input type="hidden" name="id_pesanan" value="<?php echo (int) $p['id_pesanan_terbaru']; ?>">
+                                                            <button type="submit" name="konfirmasi_kirim" class="btn btn-primary btn-sm">
+                                                                🚚 Konfirmasi Dikirim
+                                                            </button>
+                                                        </form>
+                                                    <?php endif; ?>
+
+                                                    <?php if ($p['wa_link'] !== ''): ?>
+                                                        <a href="<?php echo htmlspecialchars($p['wa_link']); ?>" target="_blank" rel="noopener" class="btn btn-sage btn-sm">
+                                                            💬 Info via WA
+                                                        </a>
+                                                    <?php endif; ?>
+                                                </div>
+                                            <?php else: ?>
+                                                <span style="color:#6B6560; font-size:0.84rem;">Belum memesan</span>
+                                            <?php endif; ?>
+                                        </td>
+                                        <td style="white-space:nowrap;">
+                                            <a href="pelanggan.php?hapus=<?php echo (int) $p['id_user']; ?>"
+                                               class="btn btn-danger btn-sm"
+                                               onclick="return confirm('Yakin ingin menghapus data pelanggan <?php echo htmlspecialchars(addslashes($p['nama_lengkap'] ?? 'ini')); ?> beserta riwayat pesanannya?');">
+                                                🗑️ Hapus
+                                            </a>
+                                        </td>
                                     </tr>
                                 <?php endforeach; ?>
                             <?php else: ?>
                                 <tr>
-                                    <td colspan="5" style="text-align:center; color:#6B6560;">Belum ada pelanggan yang mendaftar.</td>
+                                    <td colspan="8" style="text-align:center; color:#6B6560;">Belum ada pelanggan yang mendaftar.</td>
                                 </tr>
                             <?php endif; ?>
                         </tbody>
