@@ -141,7 +141,29 @@ if ($bukti_ada !== '' && in_array($status_pesanan, ['Menunggu Bayar', 'Belum Bay
     $status_pesanan = 'Menunggu Konfirmasi';
 }
 
-// Deteksi kolom detail_pesanan & menu
+// Deteksi kolom harga di tabel menu secara dinamis
+$kolom_menu = [];
+$res_km = mysqli_query($conn, "SHOW COLUMNS FROM menu");
+if ($res_km) {
+    while ($cm = mysqli_fetch_assoc($res_km)) {
+        $kolom_menu[] = $cm['Field'];
+    }
+}
+$col_menu_harga = '';
+foreach (['harga', 'harga_porsi', 'harga_satuan', 'harga_menu', 'harga_paket', 'price'] as $k) {
+    if (in_array($k, $kolom_menu)) { $col_menu_harga = $k; break; }
+}
+if ($col_menu_harga === '') {
+    foreach ($kolom_menu as $col_name) {
+        if (stripos($col_name, 'harga') !== false || stripos($col_name, 'price') !== false) {
+            $col_menu_harga = $col_name;
+            break;
+        }
+    }
+}
+$select_menu_harga = ($col_menu_harga !== '') ? ", m.$col_menu_harga AS harga_master" : "";
+
+// Deteksi kolom detail_pesanan
 $kolom_detail = [];
 $res_kd = mysqli_query($conn, "SHOW COLUMNS FROM detail_pesanan");
 if ($res_kd) {
@@ -160,7 +182,7 @@ foreach (['harga_satuan', 'harga', 'harga_menu', 'harga_porsi', 'price'] as $k) 
 
 $items_pesanan  = [];
 $subtotal_items = 0;
-$q_items = mysqli_query($conn, "SELECT dp.*, m.nama_menu, m.harga AS harga_master FROM detail_pesanan dp LEFT JOIN menu m ON dp.id_menu = m.id_menu WHERE dp.id_pesanan = $id_pesanan");
+$q_items = mysqli_query($conn, "SELECT dp.*, m.nama_menu $select_menu_harga FROM detail_pesanan dp LEFT JOIN menu m ON dp.id_menu = m.id_menu WHERE dp.id_pesanan = $id_pesanan");
 if ($q_items) {
     while ($it = mysqli_fetch_assoc($q_items)) {
         $qty_it = max(1, (int) ($it[$col_qty] ?? 1));
@@ -238,7 +260,7 @@ $catatan_order = ($col_catatan !== '' && !empty($pesanan[$col_catatan])) ? trim(
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="<?php echo BASE_URL; ?>/assets/css/style.css?v=7">
+    <link rel="stylesheet" href="<?php echo BASE_URL; ?>/assets/css/style.css?v=8">
     <style>
         .nota-container {
             max-width: 840px;
