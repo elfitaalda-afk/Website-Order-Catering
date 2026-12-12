@@ -166,11 +166,49 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['simpan_menu'])) {
                     $error = "Gagal memperbarui menu: " . mysqli_error($conn);
                 }
             } else {
+                $id_toko_aktif = 1;
+                if (in_array('id_toko', $kolom_menu)) {
+                    $cek_tbl_toko = mysqli_query($conn, "SHOW TABLES LIKE 'profil_toko'");
+                    if ($cek_tbl_toko && mysqli_num_rows($cek_tbl_toko) > 0) {
+                        $q_toko = mysqli_query($conn, "SELECT id_toko FROM profil_toko ORDER BY id_toko ASC LIMIT 1");
+                        if ($q_toko && mysqli_num_rows($q_toko) > 0) {
+                            $row_toko = mysqli_fetch_assoc($q_toko);
+                            $id_toko_aktif = (int) $row_toko['id_toko'];
+                        } else {
+                            $kolom_toko = [];
+                            $res_kt = mysqli_query($conn, "SHOW COLUMNS FROM profil_toko");
+                            if ($res_kt) {
+                                while ($ct = mysqli_fetch_assoc($res_kt)) {
+                                    $kolom_toko[] = $ct['Field'];
+                                }
+                            }
+                            $f_toko = [];
+                            $v_toko = [];
+                            if (in_array('nama_toko', $kolom_toko)) {
+                                $f_toko[] = 'nama_toko';
+                                $v_toko[] = "'Njam Njam Kitchen'";
+                            }
+                            if (in_array('alamat_lengkap', $kolom_toko)) {
+                                $f_toko[] = 'alamat_lengkap';
+                                $v_toko[] = "'Jl. Prof. Dr. Hamka, Air Tawar, Padang'";
+                            } elseif (in_array('alamat', $kolom_toko)) {
+                                $f_toko[] = 'alamat';
+                                $v_toko[] = "'Jl. Prof. Dr. Hamka, Air Tawar, Padang'";
+                            }
+                            if (!empty($f_toko)) {
+                                if (mysqli_query($conn, "INSERT INTO profil_toko (" . implode(', ', $f_toko) . ") VALUES (" . implode(', ', $v_toko) . ")")) {
+                                    $id_toko_aktif = (int) mysqli_insert_id($conn);
+                                }
+                            }
+                        }
+                    }
+                }
+
                 $fields = ['nama_menu', $col_harga];
                 $values = ["'$nama_menu'", $harga];
-                if (in_array('status_menu', $kolom_menu)) {
-                    $fields[] = 'status_menu';
-                    $values[] = "'Tersedia'";
+                if (in_array('id_toko', $kolom_menu)) {
+                    $fields[] = 'id_toko';
+                    $values[] = $id_toko_aktif;
                 }
                 if ($col_kat !== '') {
                     $fields[] = $col_kat;
@@ -187,6 +225,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['simpan_menu'])) {
                 if ($col_img !== '') {
                     $fields[] = $col_img;
                     $values[] = "'$nama_file_gambar'";
+                }
+                if (in_array('status_menu', $kolom_menu)) {
+                    $fields[] = 'status_menu';
+                    $values[] = "'Tersedia'";
                 }
                 $sql = "INSERT INTO menu (" . implode(', ', $fields) . ") VALUES (" . implode(', ', $values) . ")";
                 if (mysqli_query($conn, $sql)) {
