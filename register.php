@@ -11,7 +11,6 @@ if (isset($_SESSION['id_user'])) {
 
 $page_title = "Daftar Akun";
 $error = '';
-$sukses = '';
 
 $kolom_users = [];
 $res_ku = mysqli_query($conn, "SHOW COLUMNS FROM users");
@@ -69,7 +68,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
             $sql = "INSERT INTO users (" . implode(', ', $fields) . ") VALUES (" . implode(', ', $values) . ")";
             if (mysqli_query($conn, $sql)) {
-                $sukses = "Pendaftaran berhasil! Silakan masuk menggunakan akun Anda.";
+                $_SESSION['flash_register'] = "Pendaftaran berhasil! Silakan masuk menggunakan akun Anda.";
+                header("Location: login.php");
+                exit;
             } else {
                 $error = "Gagal mendaftarkan akun: " . mysqli_error($conn);
             }
@@ -84,14 +85,10 @@ include 'includes/navbar.php';
 <div class="auth-wrapper" style="max-width: 480px;">
     <div class="card">
         <h1 class="auth-title">Buat Akun Pelanggan</h1>
-        <p class="auth-subtitle">Daftar untuk mulai memesan katering di Njam Njam Kitchen.</p>
+        <p class="auth-subtitle">Daftar untuk mulai memesan katering di Njam-njam Kitchen.</p>
 
         <?php if ($error !== ''): ?>
             <div class="alert alert-error">⚠️ <?php echo htmlspecialchars($error); ?></div>
-        <?php endif; ?>
-
-        <?php if ($sukses !== ''): ?>
-            <div class="alert alert-success">✅ <?php echo htmlspecialchars($sukses); ?></div>
         <?php endif; ?>
 
         <form method="POST" action="register.php">

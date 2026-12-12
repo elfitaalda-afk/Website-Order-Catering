@@ -15,6 +15,8 @@ if (isset($_SESSION['id_user'])) {
 
 $page_title = "Masuk";
 $error = '';
+$sukses = $_SESSION['flash_register'] ?? '';
+unset($_SESSION['flash_register']);
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $email    = trim($_POST['email'] ?? '');
@@ -58,7 +60,11 @@ include 'includes/navbar.php';
 <div class="auth-wrapper">
     <div class="card">
         <h1 class="auth-title">Selamat Datang Kembali</h1>
-        <p class="auth-subtitle">Masuk ke akun Njam Njam Kitchen Anda.</p>
+        <p class="auth-subtitle">Masuk ke akun Njam-njam Kitchen Anda.</p>
+
+        <?php if ($sukses !== ''): ?>
+            <div class="alert alert-success">✅ <?php echo htmlspecialchars($sukses); ?></div>
+        <?php endif; ?>
 
         <?php if ($error !== ''): ?>
             <div class="alert alert-error">⚠️ <?php echo htmlspecialchars($error); ?></div>
