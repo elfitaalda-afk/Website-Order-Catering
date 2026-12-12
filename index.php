@@ -136,7 +136,7 @@ include 'includes/navbar.php';
     <div class="search-address-box">
         <div class="search-input-wrap">
             <span class="search-icon">🔍</span>
-            <input type="text" id="inputCariMenu" placeholder="Cari ayam bakar, prasmanan, snack..." autocomplete="off">
+            <input type="text" id="inputCariMenu" placeholder="Cari menu yang kamu mau.." autocomplete="off">
         </div>
         <div class="delivery-address">
             <span>📍</span>
@@ -220,7 +220,7 @@ include 'includes/navbar.php';
         <div class="info-icon-circle">👩‍🍳</div>
         <div>
             <p class="info-title">Butuh Paket Khusus Acara?</p>
-            <p class="info-sub" style="margin-bottom: 0;">Konsultasi pilihan lauk, anggaran, atau jadwal pengiriman langsung dengan tim dapur.</p>
+            <p class="info-sub" style="margin-bottom: 0;">Jika ad akendala silahkan hubungi admin Njam-Njam Kitchen</p>
         </div>
     </div>
     <a href="<?php echo htmlspecialchars($link_wa); ?>" target="_blank" rel="noopener" class="btn-wa">

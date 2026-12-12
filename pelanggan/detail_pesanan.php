@@ -1,290 +1,296 @@
 <?php
 require_once '../config/koneksi.php';
-require_once '../config/fungsi.php';
-require_once '../includes/cek_akses.php';
 
-wajibPelanggan();
-$page_title = "Detail & Pembayaran Pesanan";
-$id_user = (int) $_SESSION['id_user'];
-$id_pesanan = isset($_GET['id']) ? (int) $_GET['id'] : 0;
-
-// Jalankan pengecekan auto-batal dulu sebelum memuat data
-autoBatalPesananTelat($conn);
-
-// Ambil data pesanan milik pelanggan yang sedang login
-$sql = "SELECT p.*, pb.id_pembayaran, pb.metode_bayar, pb.jumlah_bayar, pb.bukti_transfer, pb.tanggal_bayar, pb.status_verifikasi, u.id_ulasan
-        FROM pesanan p
-        LEFT JOIN pembayaran pb ON p.id_pesanan = pb.id_pesanan
-        LEFT JOIN ulasan u ON p.id_pesanan = u.id_pesanan
-        WHERE p.id_pesanan = $id_pesanan AND p.id_user = $id_user
-        LIMIT 1";
-$q_pesanan = mysqli_query($conn, $sql);
-$pesanan = mysqli_fetch_assoc($q_pesanan);
-
-if (!$pesanan) {
-    $_SESSION['pesan_error'] = "Data pesanan tidak ditemukan.";
-    header("Location: " . BASE_URL . "/pelanggan/pesanan_saya.php");
+if (!isset($_SESSION['id_user'])) {
+    header("Location: ../login.php");
     exit;
 }
 
-// Proses 1: Upload Bukti Transfer
-if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['upload_bukti'])) {
-    if ($pesanan['status_pesanan'] !== 'Menunggu Bayar') {
-        $_SESSION['pesan_error'] = "Bukti pembayaran tidak dapat diunggah karena status pesanan sudah " . $pesanan['status_pesanan'] . ".";
-    } elseif (!isset($_FILES['bukti_transfer']) || $_FILES['bukti_transfer']['error'] !== UPLOAD_ERR_OK) {
-        $_SESSION['pesan_error'] = "Silakan pilih file gambar bukti transfer terlebih dahulu.";
+$id_user    = (int) $_SESSION['id_user'];
+$id_pesanan = (int) ($_GET['id'] ?? $_GET['id_pesanan'] ?? 0);
+
+if ($id_pesanan <= 0) {
+    header("Location: pesanan_saya.php");
+    exit;
+}
+
+$kolom_pesanan = [];
+$res_kp = mysqli_query($conn, "SHOW COLUMNS FROM pesanan");
+if ($res_kp) {
+    while ($c = mysqli_fetch_assoc($res_kp)) {
+        $kolom_pesanan[] = $c['Field'];
+    }
+}
+
+$col_kode = '';
+foreach (['kode_pesanan', 'no_nota', 'kode_order'] as $k) {
+    if (in_array($k, $kolom_pesanan)) { $col_kode = $k; break; }
+}
+
+$col_total = 'total_harga';
+foreach (['total_harga', 'total_bayar', 'total', 'grand_total'] as $k) {
+    if (in_array($k, $kolom_pesanan)) { $col_total = $k; break; }
+}
+
+$col_status = 'status_pesanan';
+foreach (['status_pesanan', 'status'] as $k) {
+    if (in_array($k, $kolom_pesanan)) { $col_status = $k; break; }
+}
+
+$col_status_bayar = in_array('status_pembayaran', $kolom_pesanan) ? 'status_pembayaran' : '';$col_bukti_p      = '';
+foreach (['bukti_bayar', 'bukti_transfer', 'bukti_pembayaran'] as $k) {
+    if (in_array($k,$kolom_pesanan)) { $col_bukti_p =$k; break; }
+}
+$col_metode_p     = '';
+foreach (['metode_pembayaran', 'metode_transfer', 'metode'] as $k) {
+    if (in_array($k,$kolom_pesanan)) { $col_metode_p =$k; break; }
+}
+
+$col_acara = '';
+foreach (['tanggal_acara', 'tgl_acara', 'tanggal_kirim', 'tgl_kirim'] as $k) {
+    if (in_array($k,$kolom_pesanan)) { $col_acara =$k; break; }
+}
+
+$col_waktu = '';
+foreach (['waktu_acara', 'jam_acara', 'jam_kirim', 'waktu_kirim'] as $k) {
+    if (in_array($k,$kolom_pesanan)) { $col_waktu =$k; break; }
+}
+
+$col_pengiriman = '';
+foreach (['metode_pengiriman', 'jenis_pengiriman', 'pengiriman'] as $k) {
+    if (in_array($k,$kolom_pesanan)) { $col_pengiriman =$k; break; }
+}
+
+$col_alamat = '';
+foreach (['alamat_pengiriman', 'alamat'] as $k) {
+    if (in_array($k,$kolom_pesanan)) { $col_alamat =$k; break; }
+}
+
+$q_order = mysqli_query($conn, "SELECT * FROM pesanan WHERE id_pesanan = $id_pesanan AND id_user =$id_user LIMIT 1");
+if (!$q_order || mysqli_num_rows($q_order) === 0) {
+    header("Location: pesanan_saya.php");
+    exit;
+}
+$pesanan = mysqli_fetch_assoc($q_order);
+
+$ada_tabel_pembayaran = false;
+$kolom_pb = [];
+$cek_pb = mysqli_query($conn, "SHOW TABLES LIKE 'pembayaran'");
+if ($cek_pb && mysqli_num_rows($cek_pb) > 0) {$ada_tabel_pembayaran = true;
+    $res_kpb = mysqli_query($conn, "SHOW COLUMNS FROM pembayaran");
+    if ($res_kpb) {
+        while ($cp = mysqli_fetch_assoc($res_kpb)) {
+            $kolom_pb[] =$cp['Field'];
+        }
+    }
+}
+
+$col_pb_metode = '';
+foreach (['metode_pembayaran', 'metode_transfer', 'metode', 'bank', 'bank_tujuan', 'nama_bank', 'jenis_pembayaran'] as $k) {
+    if (in_array($k,$kolom_pb)) { $col_pb_metode =$k; break; }
+}
+
+if ($ada_tabel_pembayaran &&$col_pb_metode === '') {
+    try {
+        mysqli_query($conn, "ALTER TABLE pembayaran ADD COLUMN metode_pembayaran VARCHAR(100) NULL");
+        $kolom_pb[] = 'metode_pembayaran';$col_pb_metode = 'metode_pembayaran';
+    } catch (Throwable $e) {$col_pb_metode = '';
+    }
+}
+
+$col_pb_bukti = '';
+foreach (['bukti_transfer', 'bukti_bayar', 'bukti_pembayaran', 'file_bukti', 'foto_bukti', 'bukti'] as $k) {
+    if (in_array($k,$kolom_pb)) { $col_pb_bukti =$k; break; }
+}
+
+$col_pb_status = '';
+foreach (['status_verifikasi', 'status_pembayaran', 'status_bayar', 'status'] as $k) {
+    if (in_array($k,$kolom_pb)) { $col_pb_status =$k; break; }
+}
+
+$col_pb_tgl = '';
+foreach (['tanggal_upload', 'tgl_upload', 'tanggal_bayar', 'tgl_bayar', 'created_at', 'waktu_upload'] as $k) {
+    if (in_array($k,$kolom_pb)) { $col_pb_tgl =$k; break; }
+}
+
+$col_pb_nominal = '';
+foreach (['jumlah_bayar', 'nominal', 'total_bayar', 'jumlah'] as $k) {
+    if (in_array($k,$kolom_pb)) { $col_pb_nominal =$k; break; }
+}
+
+$error_upload = '';
+
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_FILES['bukti_transfer'])) {$metode_dipilih = mysqli_real_escape_string($conn, trim($_POST['metode_pembayaran'] ?? 'Transfer Bank'));
+
+    if ($_FILES['bukti_transfer']['error'] === UPLOAD_ERR_NO_FILE) {$error_upload = "Silakan pilih file foto bukti transfer terlebih dahulu.";
+    } elseif ($_FILES['bukti_transfer']['error'] !== UPLOAD_ERR_OK) {$error_upload = "Terjadi kesalahan saat mengunggah file. Ukuran maksimal 2MB.";
     } else {
-        $file = $_FILES['bukti_transfer'];
-        $ext = strtolower(pathinfo($file['name'], PATHINFO_EXTENSION));
-        $allowed = ['jpg', 'jpeg', 'png', 'webp'];
-
-        if (!in_array($ext, $allowed)) {
-            $_SESSION['pesan_error'] = "Format file harus berupa gambar (JPG, JPEG, PNG, atau WEBP).";
-        } elseif ($file['size'] > 2 * 1024 * 1024) {
-            $_SESSION['pesan_error'] = "Ukuran file maksimal 2 MB.";
+        $ext = strtolower(pathinfo($_FILES['bukti_transfer']['name'], PATHINFO_EXTENSION));
+        if (!in_array($ext, ['jpg', 'jpeg', 'png', 'webp'])) {$error_upload = "Format file harus JPG, PNG, atau WEBP.";
+        } elseif ($_FILES['bukti_transfer']['size'] > 2 * 1024 * 1024) {$error_upload = "Ukuran file melebihi batas maksimal 2MB.";
         } else {
-            $nama_file_baru = "bukti_" . $pesanan['no_nota'] . "_" . time() . "." . $ext;
-            $tujuan = "../uploads/bukti_bayar/" . $nama_file_baru;
+            if (!is_dir('../uploads/bukti')) {
+                mkdir('../uploads/bukti', 0777, true);
+            }
+            $nama_file_bukti = 'bukti_' . $id_pesanan . '_' . time() . '.' . $ext;
+            $tujuan_upload   = '../uploads/bukti/' .$nama_file_bukti;
 
-            if (move_uploaded_file($file['tmp_name'], $tujuan)) {
-                // Hapus file bukti lama jika sebelumnya ditolak dan diupload ulang
-                if (!empty($pesanan['bukti_transfer']) && file_exists("../uploads/bukti_bayar/" . $pesanan['bukti_transfer'])) {
-                    unlink("../uploads/bukti_bayar/" . $pesanan['bukti_transfer']);
+            if (move_uploaded_file($_FILES['bukti_transfer']['tmp_name'],$tujuan_upload)) {
+                $bukti_esc   = mysqli_real_escape_string($conn, $nama_file_bukti);$total_bayar = (float) ($pesanan[$col_total] ?? 0);
+
+                if ($ada_tabel_pembayaran) {
+                    $cek_existing = mysqli_query($conn, "SELECT * FROM pembayaran WHERE id_pesanan = $id_pesanan LIMIT 1");
+                    if ($cek_existing && mysqli_num_rows($cek_existing) > 0) {$set_pb = [];
+                        if ($col_pb_metode !== '' && in_array($col_pb_metode, $kolom_pb)) {$set_pb[] = "$col_pb_metode = '$metode_dipilih'";
+                        }
+                        if ($col_pb_bukti !== '' && in_array($col_pb_bukti, $kolom_pb)) {$set_pb[] = "$col_pb_bukti = '$bukti_esc'";
+                        }
+                        if ($col_pb_status !== '' && in_array($col_pb_status,$kolom_pb)) {
+                            $set_pb[] = "$col_pb_status = 'Menunggu Verifikasi'";
+                        }
+                        if ($col_pb_tgl !== '' && in_array($col_pb_tgl,$kolom_pb)) {
+                            $set_pb[] = "$col_pb_tgl = NOW()";
+                        }
+                        if ($col_pb_nominal !== '' && in_array($col_pb_nominal, $kolom_pb)) {$set_pb[] = "$col_pb_nominal =$total_bayar";
+                        }
+                        if (!empty($set_pb)) {
+                            mysqli_query($conn, "UPDATE pembayaran SET " . implode(', ', $set_pb) . " WHERE id_pesanan = $id_pesanan");
+                        }
+                    } else {
+                        $ins_cols = ['id_pesanan'];
+                        $ins_vals = [(string)$id_pesanan];
+
+                        if ($col_pb_metode !== '' && in_array($col_pb_metode,$kolom_pb)) {
+                            $ins_cols[] =$col_pb_metode;
+                            $ins_vals[] = "'$metode_dipilih'";
+                        }
+                        if ($col_pb_bukti !== '' && in_array($col_pb_bukti,$kolom_pb)) {
+                            $ins_cols[] =$col_pb_bukti;
+                            $ins_vals[] = "'$bukti_esc'";
+                        }
+                        if ($col_pb_status !== '' && in_array($col_pb_status,$kolom_pb)) {
+                            $ins_cols[] =$col_pb_status;
+                            $ins_vals[] = "'Menunggu Verifikasi'";
+                        }
+                        if ($col_pb_nominal !== '' && in_array($col_pb_nominal,$kolom_pb)) {
+                            $ins_cols[] =$col_pb_nominal;
+                            $ins_vals[] = (string)$total_bayar;
+                        }
+                        if ($col_pb_tgl !== '' && in_array($col_pb_tgl,$kolom_pb)) {
+                            $ins_cols[] =$col_pb_tgl;
+                            $ins_vals[] = "NOW()";
+                        }
+                        mysqli_query($conn, "INSERT INTO pembayaran (" . implode(', ', $ins_cols) . ") VALUES (" . implode(', ', $ins_vals) . ")");
+                    }
                 }
 
-                $metode_esc = mysqli_real_escape_string($conn, $_POST['metode_bayar']);
-                $tgl_bayar = date('Y-m-d H:i:s');
+                $updates_pesanan = [];$status_saat_ini = $pesanan[$col_status] ?? 'Menunggu Bayar';
+                if (in_array($status_saat_ini, ['Menunggu Bayar', 'Belum Bayar', ''])) {
+                    $updates_pesanan[] = "$col_status = 'Menunggu Konfirmasi'";
+                }
+                if ($col_status_bayar !== '') {
+                    $updates_pesanan[] = "$col_status_bayar = 'Menunggu Verifikasi'";
+                }
+                if ($col_bukti_p !== '') {$updates_pesanan[] = "$col_bukti_p = '$bukti_esc'";
+                }
+                if ($col_metode_p !== '') {$updates_pesanan[] = "$col_metode_p = '$metode_dipilih'";
+                }
 
-                $sql_up = "UPDATE pembayaran 
-                           SET metode_bayar = '$metode_esc',
-                               bukti_transfer = '$nama_file_baru',
-                               tanggal_bayar = '$tgl_bayar',
-                               status_verifikasi = 'Menunggu'
-                           WHERE id_pesanan = $id_pesanan";
-                mysqli_query($conn, $sql_up);
+                if (!empty($updates_pesanan)) {
+                    mysqli_query($conn, "UPDATE pesanan SET " . implode(', ', $updates_pesanan) . " WHERE id_pesanan = $id_pesanan");
+                }
 
-                $_SESSION['pesan_sukses'] = "Bukti transfer berhasil diunggah! Mohon tunggu admin memverifikasi pembayaran Anda.";
+                $_SESSION['flash_sukses_bayar'] = "Bukti pembayaran berhasil dikirim! Pesanan Anda sedang menunggu konfirmasi dari Admin Njam-Njam Kitchen.";
+                header("Location: detail_pesanan.php?id=" . $id_pesanan);
+                exit;
             } else {
-                $_SESSION['pesan_error'] = "Gagal mengunggah file ke server.";
+                $error_upload = "Gagal menyimpan file ke server.";
             }
         }
     }
-
-    header("Location: " . BASE_URL . "/pelanggan/detail_pesanan.php?id=" . $id_pesanan);
-    exit;
 }
 
-// Proses 2: Batalkan Pesanan (Hanya berlaku sebelum status Diproses)
-if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['batalkan_pesanan'])) {
-    $alasan_batal = trim($_POST['alasan_batal']);
-
-    if ($pesanan['status_pesanan'] !== 'Menunggu Bayar') {
-        $_SESSION['pesan_error'] = "Pesanan yang sudah diproses dapur tidak dapat dibatalkan.";
-    } elseif (empty($alasan_batal)) {
-        $_SESSION['pesan_error'] = "Harap tuliskan alasan pembatalan pesanan.";
-    } else {
-        $alasan_esc = mysqli_real_escape_string($conn, $alasan_batal);
-        mysqli_query($conn, "UPDATE pesanan SET status_pesanan = 'Dibatalkan', alasan_batal = '$alasan_esc' WHERE id_pesanan = $id_pesanan");
-
-        $_SESSION['pesan_sukses'] = "Pesanan " . $pesanan['no_nota'] . " telah berhasil dibatalkan.";
+$data_pembayaran = null;
+if ($ada_tabel_pembayaran) {
+    $q_pb = mysqli_query($conn, "SELECT * FROM pembayaran WHERE id_pesanan = $id_pesanan ORDER BY 1 DESC LIMIT 1");
+    if ($q_pb && mysqli_num_rows($q_pb) > 0) {
+        $data_pembayaran = mysqli_fetch_assoc($q_pb);
     }
-
-    header("Location: " . BASE_URL . "/pelanggan/detail_pesanan.php?id=" . $id_pesanan);
-    exit;
 }
 
-// Ambil rincian item menu
-$q_detail = mysqli_query($conn, "SELECT dp.*, m.nama_menu, m.kategori FROM detail_pesanan dp JOIN menu m ON dp.id_menu = m.id_menu WHERE dp.id_pesanan = $id_pesanan");
-
-$subtotal_menu = 0;
-$items = [];
-while ($row = mysqli_fetch_assoc($q_detail)) {
-    $items[] = $row;
-    $subtotal_menu += (int) $row['subtotal'];
+$file_bukti = '';
+if ($data_pembayaran && $col_pb_bukti !== '' && !empty($data_pembayaran[$col_pb_bukti])) {$file_bukti = $data_pembayaran[$col_pb_bukti];
+} elseif ($col_bukti_p !== '' && !empty($pesanan[$col_bukti_p])) {$file_bukti = $pesanan[$col_bukti_p];
 }
 
-include '../includes/header.php';
-include '../includes/navbar.php';
+$url_bukti = '';
+if ($file_bukti !== '') {
+    foreach (['../uploads/bukti/', '../uploads/', '../assets/img/bukti/', '../assets/img/', '../'] as $dir) {
+        if (file_exists($dir . basename($file_bukti))) {$url_bukti = $dir . basename($file_bukti);
+            break;
+        }
+    }
+}
+
+$status_verifikasi = 'Belum Bayar';
+if ($data_pembayaran && $col_pb_status !== '' && !empty($data_pembayaran[$col_pb_status])) {$status_verifikasi = $data_pembayaran[$col_pb_status];
+} elseif ($col_status_bayar !== '' && !empty($pesanan[$col_status_bayar])) {$status_verifikasi = $pesanan[$col_status_bayar];
+} elseif ($file_bukti !== '') {$status_verifikasi = 'Menunggu Verifikasi';
+}
+
+$metode_tersimpan = ($data_pembayaran &&$col_pb_metode !== '' && !empty($data_pembayaran[$col_pb_metode]))
+    ? $data_pembayaran[$col_pb_metode]
+    : (($col_metode_p !== '' && !empty($pesanan[$col_metode_p])) ? $pesanan[$col_metode_p] : 'Transfer Bank BRI');
+
+$waktu_upload   = ($data_pembayaran && $col_pb_tgl !== '' && !empty($data_pembayaran[$col_pb_tgl])) ? date('d/m/Y H:i', strtotime($data_pembayaran[$col_pb_tgl])) : '';$status_pesanan = $pesanan[$col_status] ?? 'Menunggu Bayar';
+if ($file_bukti !== '' && in_array($status_pesanan, ['Menunggu Bayar', 'Belum Bayar'])) {$status_pesanan = 'Menunggu Konfirmasi';
+}
+
+$kolom_detail = [];
+$res_kd = mysqli_query($conn, "SHOW COLUMNS FROM detail_pesanan");
+if ($res_kd) {
+    while ($cd = mysqli_fetch_assoc($res_kd)) {
+        $kolom_detail[] =$cd['Field'];
+    }
+}
+$col_qty = 'jumlah';
+foreach (['jumlah', 'qty', 'porsi', 'jumlah_porsi'] as $k) {
+    if (in_array($k,$kolom_detail)) { $col_qty =$k; break; }
+}
+$col_harga = 'harga_satuan';
+foreach (['harga_satuan', 'harga', 'harga_menu'] as $k) {
+    if (in_array($k,$kolom_detail)) { $col_harga =$k; break; }
+}
+
+$items_pesanan = [];
+$q_items = mysqli_query($conn, "SELECT dp.*, m.nama_menu FROM detail_pesanan dp LEFT JOIN menu m ON dp.id_menu = m.id_menu WHERE dp.id_pesanan = $id_pesanan");
+if ($q_items) {
+    while ($it = mysqli_fetch_assoc($q_items)) {
+        $items_pesanan[] =$it;
+    }
+}
+
+$flash_sukses =$_SESSION['flash_sukses_bayar'] ?? '';
+unset($_SESSION['flash_sukses_bayar']);
+
+$kode_nota = ($col_kode !== '' && !empty($pesanan[$col_kode])) ?$pesanan[$col_kode] : ('NNK-' . str_pad($id_pesanan, 4, '0', STR_PAD_LEFT));
 ?>
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Detail &amp; Pembayaran - <?php echo htmlspecialchars($kode_nota); ?></title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="<?php echo BASE_URL; ?>/assets/css/style.css?v=3">
+</head>
+<body>
+<?php include '../includes/navbar.php'; ?>
 
-<main class="main-content">
-    <div class="container">
-        <div class="section-header">
-            <h2>🧾 Detail Pesanan: <?= htmlspecialchars($pesanan['no_nota']); ?></h2>
-            <div style="display: flex; gap: 8px;">
-                <a href="pesanan_saya.php" class="btn btn-secondary btn-sm">← Kembali</a>
-                <a href="cetak_nota.php?id=<?= $id_pesanan; ?>" class="btn btn-outline btn-sm">🖨️ Cetak Nota</a>
-                <?php if ($pesanan['status_pesanan'] === 'Selesai' && empty($pesanan['id_ulasan'])) : ?>
-                    <a href="beri_ulasan.php?id=<?= $id_pesanan; ?>" class="btn btn-warning btn-sm">★ Beri Ulasan</a>
-                <?php endif; ?>
-            </div>
-        </div>
-
-        <?php if (isset($_SESSION['pesan_sukses'])) : ?>
-            <div class="alert alert-success">
-                <?= htmlspecialchars($_SESSION['pesan_sukses']); unset($_SESSION['pesan_sukses']); ?>
-            </div>
-        <?php endif; ?>
-
-        <?php if (isset($_SESSION['pesan_error'])) : ?>
-            <div class="alert alert-error">
-                <?= htmlspecialchars($_SESSION['pesan_error']); unset($_SESSION['pesan_error']); ?>
-            </div>
-        <?php endif; ?>
-
-        <?php if ($pesanan['status_pesanan'] === 'Menunggu Bayar' && empty($pesanan['bukti_transfer'])) : ?>
-            <div class="alert alert-warning">
-                ⏳ <strong>Batas Waktu Pembayaran:</strong> Harap unggah bukti transfer sebelum <strong><?= date('d/m/Y H:i', strtotime($pesanan['batas_waktu_bayar'])); ?> WIB</strong> agar pesanan tidak otomatis dibatalkan sistem.
-            </div>
-        <?php endif; ?>
-
-        <?php if ($pesanan['status_pesanan'] === 'Dibatalkan') : ?>
-            <div class="alert alert-error">
-                ❌ <strong>Pesanan Dibatalkan</strong><br>
-                Alasan: <?= htmlspecialchars($pesanan['alasan_batal'] ?: '-'); ?>
-            </div>
-        <?php endif; ?>
-
-        <div class="grid-2">
-            <!-- KOLOM KIRI: INFORMASI ACARA & RINCIAN MENU -->
-            <div class="card">
-                <h3 class="mb-2">Informasi Acara & Pengiriman</h3>
-                <table class="table mb-2">
-                    <tr>
-                        <th style="width: 40%;">Status Pesanan</th>
-                        <td><strong><?= htmlspecialchars($pesanan['status_pesanan']); ?></strong></td>
-                    </tr>
-                    <tr>
-                        <th>Tanggal & Jam Acara</th>
-                        <td><?= formatTanggalIndo($pesanan['tanggal_acara']); ?> pukul <?= date('H:i', strtotime($pesanan['jam_kirim'])); ?> WIB</td>
-                    </tr>
-                    <tr>
-                        <th>Metode Pengambilan</th>
-                        <td><?= htmlspecialchars($pesanan['metode_ambil']); ?></td>
-                    </tr>
-                    <tr>
-                        <th>Alamat Pengiriman</th>
-                        <td><?= nl2br(htmlspecialchars($pesanan['alamat_pengiriman'])); ?></td>
-                    </tr>
-                    <tr>
-                        <th>Catatan Acara</th>
-                        <td><?= nl2br(htmlspecialchars($pesanan['catatan_acara'] ?: '-')); ?></td>
-                    </tr>
-                </table>
-
-                <h3 class="mb-1 mt-2">Rincian Paket Menu</h3>
-                <div class="table-responsive">
-                    <table class="table">
-                        <thead>
-                            <tr>
-                                <th>Menu</th>
-                                <th>Harga</th>
-                                <th>Porsi</th>
-                                <th class="text-right">Subtotal</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            <?php foreach ($items as $it) : ?>
-                                <tr>
-                                    <td><?= htmlspecialchars($it['nama_menu']); ?></td>
-                                    <td><?= formatRupiah($it['harga_saat_pesan']); ?></td>
-                                    <td><?= $it['jumlah_porsi']; ?></td>
-                                    <td class="text-right"><?= formatRupiah($it['subtotal']); ?></td>
-                                </tr>
-                            <?php endforeach; ?>
-                        </tbody>
-                    </table>
-                </div>
-
-                <div class="summary-box">
-                    <div class="summary-row">
-                        <span>Subtotal Menu</span>
-                        <span><?= formatRupiah($subtotal_menu); ?></span>
-                    </div>
-                    <div class="summary-row" style="color: var(--success-text);">
-                        <span>Diskon Voucher</span>
-                        <span>- <?= formatRupiah($pesanan['diskon_voucher']); ?></span>
-                    </div>
-                    <div class="summary-total">
-                        <span>Total Tagihan</span>
-                        <span><?= formatRupiah($pesanan['total_bayar']); ?></span>
-                    </div>
-                </div>
-            </div>
-
-            <!-- KOLOM KANAN: PEMBAYARAN & PEMBATALAN -->
-            <div>
-                <div class="card mb-3">
-                    <h3 class="mb-2">Pembayaran & Verifikasi</h3>
-
-                    <div class="alert alert-info" style="font-size: 0.85rem;">
-                        <strong>Rekening Resmi Njam Njam Kitchen:</strong><br>
-                        • BCA: 1234567890 a.n Njam Njam Kitchen<br>
-                        • BRI: 0987654321 a.n Njam Njam Kitchen<br>
-                        • Mandiri: 1122334455 a.n Njam Njam Kitchen
-                    </div>
-
-                    <p class="mb-1">
-                        <strong>Status Verifikasi:</strong>
-                        <?php if ($pesanan['status_verifikasi'] === 'Valid') : ?>
-                            <span class="badge badge-valid">Valid (Pembayaran Diterima)</span>
-                        <?php elseif ($pesanan['status_verifikasi'] === 'Ditolak') : ?>
-                            <span class="badge badge-ditolak">Ditolak (Silakan Upload Ulang Bukti Valid)</span>
-                        <?php else : ?>
-                            <span class="badge badge-menunggu">Menunggu Pengecekan Admin</span>
-                        <?php endif; ?>
-                    </p>
-
-                    <?php if (!empty($pesanan['bukti_transfer']) && file_exists("../uploads/bukti_bayar/" . $pesanan['bukti_transfer'])) : ?>
-                        <div class="mb-2">
-                            <small class="text-muted">Bukti transfer yang diunggah (<?= date('d/m/Y H:i', strtotime($pesanan['tanggal_bayar'])); ?>):</small>
-                            <img src="<?= BASE_URL; ?>/uploads/bukti_bayar/<?= htmlspecialchars($pesanan['bukti_transfer']); ?>" alt="Bukti Transfer" class="preview-img">
-                        </div>
-                    <?php endif; ?>
-
-                    <?php if ($pesanan['status_pesanan'] === 'Menunggu Bayar' && $pesanan['status_verifikasi'] !== 'Valid') : ?>
-                        <form method="POST" action="detail_pesanan.php?id=<?= $id_pesanan; ?>" enctype="multipart/form-data" class="mt-2">
-                            <div class="form-group">
-                                <label class="form-label">Metode Transfer yang Digunakan</label>
-                                <select name="metode_bayar" class="form-control" required>
-                                    <option value="Transfer Bank BCA" <?= ($pesanan['metode_bayar'] === 'Transfer Bank BCA') ? 'selected' : ''; ?>>Transfer Bank BCA</option>
-                                    <option value="Transfer Bank BRI" <?= ($pesanan['metode_bayar'] === 'Transfer Bank BRI') ? 'selected' : ''; ?>>Transfer Bank BRI</option>
-                                    <option value="Transfer Bank Mandiri" <?= ($pesanan['metode_bayar'] === 'Transfer Bank Mandiri') ? 'selected' : ''; ?>>Transfer Bank Mandiri</option>
-                                    <option value="QRIS" <?= ($pesanan['metode_bayar'] === 'QRIS') ? 'selected' : ''; ?>>QRIS</option>
-                                </select>
-                            </div>
-
-                            <div class="form-group">
-                                <label class="form-label">Upload Foto Bukti Transfer (JPG/PNG, Maks 2MB)</label>
-                                <input type="file" name="bukti_transfer" class="form-control" accept="image/*" required onchange="previewGambar(this, 'previewBukti')">
-                                <img id="previewBukti" class="preview-img" style="display: none;" alt="Pratinjau Bukti">
-                            </div>
-
-                            <button type="submit" name="upload_bukti" class="btn btn-primary btn-block">Kirim Bukti Pembayaran</button>
-                        </form>
-                    <?php endif; ?>
-                </div>
-
-                <!-- FITUR BATALKAN PESANAN (Hanya sebelum Diproses) -->
-                <?php if ($pesanan['status_pesanan'] === 'Menunggu Bayar') : ?>
-                    <div class="card">
-                        <h3 class="mb-1" style="color: var(--danger-text);">Batalkan Pesanan</h3>
-                        <p class="text-muted mb-2" style="font-size: 0.86rem;">
-                            Anda dapat membatalkan pesanan selama dapur belum mulai memasak (sebelum status berubah menjadi <strong>Diproses</strong>).
-                        </p>
-
-                        <form method="POST" action="detail_pesanan.php?id=<?= $id_pesanan; ?>" onsubmit="return confirm('Apakah Anda yakin ingin membatalkan pesanan ini?');">
-                            <div class="form-group">
-                                <label class="form-label">Alasan Pembatalan</label>
-                                <textarea name="alasan_batal" class="form-control" rows="2" required placeholder="Contoh: Perubahan jadwal acara / salah memilih paket menu"></textarea>
-                            </div>
-                            <button type="submit" name="batalkan_pesanan" class="btn btn-danger btn-block">Batalkan Pesanan Ini</button>
-                        </form>
-                    </div>
-                <?php endif; ?>
-            </div>
-        </div>
-    </div>
-</main>
-
-<?php include '../includes/footer.php'; ?>
+<div style="max-width:920px; margin:0 auto; padding-bottom:32px;">
+    <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px; margin-bottom:18px;">
+        <div>
+            <a href="pesanan_saya.php" style="font-size:0.85rem; font-weight:700; color:#D95D39; text-decoration:none;">← Kembali ke Pesanan Saya</a>
+            <h1 style="margin:4px 0 0; font-
