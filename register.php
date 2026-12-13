@@ -1,97 +1,93 @@
 <?php
-require_once 'config/koneksi.php';
-if (file_exists('config/fungsi.php')) {
-    require_once 'config/fungsi.php';
-}
+require_once __DIR__ . '/config/koneksi.php';
+require_once __DIR__ . '/config/fungsi.php';
+/** @var mysqli $conn */
 
 if (isset($_SESSION['id_user'])) {
     header("Location: index.php");
     exit;
 }
 
-$page_title = "Daftar Akun";
 $error = '';
 
-$kolom_users = [];
-$res_ku = mysqli_query($conn, "SHOW COLUMNS FROM users");
-if ($res_ku) {
-    while ($c = mysqli_fetch_assoc($res_ku)) {
-        $kolom_users[] = $c['Field'];
-    }
-}
-
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-    $nama        = trim($_POST['nama_lengkap'] ?? '');
-    $email       = trim($_POST['email'] ?? '');
-    $no_wa       = trim($_POST['no_whatsapp'] ?? '');
-    $alamat      = trim($_POST['alamat'] ?? '');
-    $password    = $_POST['password'] ?? '';
-    $konfirmasi  = $_POST['konfirmasi_password'] ?? '';
-    $pertanyaan  = trim($_POST['pertanyaan_keamanan'] ?? '');
-    $jawaban     = trim($_POST['jawaban_keamanan'] ?? '');
+    wajibCsrf();
+    $nama       = trim($_POST['nama_lengkap'] ?? '');
+    $email      = trim($_POST['email'] ?? '');
+    $no_wa      = trim($_POST['no_whatsapp'] ?? '');
+    $alamat     = trim($_POST['alamat'] ?? '');
+    $password   = $_POST['password'] ?? '';
+    $konfirmasi = $_POST['konfirmasi_password'] ?? '';
+    $pertanyaan = trim($_POST['pertanyaan_keamanan'] ?? '');
+    $jawaban    = trim($_POST['jawaban_keamanan'] ?? '');
 
-    if ($nama === '' || $email === '' || $password === '') {
-        $error = "Nama lengkap, email, dan password wajib diisi.";
+    if ($nama === '' || $email === '' || $password === '' || $pertanyaan === '' || $jawaban === '') {
+        $error = "Semua kolom wajib diisi.";
+    } elseif (!filter_var($email, FILTER_VALIDATE_EMAIL)) {
+        $error = "Format email tidak valid.";
+    } elseif (strlen($password) < 6) {
+        $error = "Password minimal 6 karakter.";
     } elseif ($password !== $konfirmasi) {
         $error = "Konfirmasi password tidak cocok.";
     } else {
-        $email_esc = mysqli_real_escape_string($conn, $email);
-        $cek = mysqli_query($conn, "SELECT id_user FROM users WHERE email = '$email_esc' LIMIT 1");
+        $stmt_cek = mysqli_prepare($conn, "SELECT id_user FROM users WHERE email = ? LIMIT 1");
+        mysqli_stmt_bind_param($stmt_cek, "s", $email);
+        mysqli_stmt_execute($stmt_cek);
+        $res_cek = mysqli_stmt_get_result($stmt_cek);
+        $sudah_ada = mysqli_num_rows($res_cek) > 0;
+        mysqli_stmt_close($stmt_cek);
 
-        if ($cek && mysqli_num_rows($cek) > 0) {
+        if ($sudah_ada) {
             $error = "Email sudah terdaftar. Silakan gunakan email lain atau masuk.";
         } else {
-            $nama_esc   = mysqli_real_escape_string($conn, $nama);
-            $wa_esc     = mysqli_real_escape_string($conn, $no_wa);
-            $alamat_esc = mysqli_real_escape_string($conn, $alamat);
-            $pass_hash  = password_hash($password, PASSWORD_DEFAULT);
+            $pass_hash    = password_hash($password, PASSWORD_DEFAULT);
+            $jawaban_hash = password_hash(strtolower($jawaban), PASSWORD_DEFAULT);
+            $role         = 'pelanggan';
 
-            $fields = ['nama_lengkap', 'email', 'password', 'role'];
-            $values = ["'$nama_esc'", "'$email_esc'", "'$pass_hash'", "'pelanggan'"];
+            $stmt_ins = mysqli_prepare($conn, "INSERT INTO users (nama_lengkap, email, password, no_whatsapp, alamat, pertanyaan_keamanan, jawaban_keamanan, role) VALUES (?, ?, ?, ?, ?, ?, ?, ?)");
+            mysqli_stmt_bind_param($stmt_ins, "ssssssss", $nama, $email, $pass_hash, $no_wa, $alamat, $pertanyaan, $jawaban_hash, $role);
 
-            if (in_array('no_whatsapp', $kolom_users)) {
-                $fields[] = 'no_whatsapp';
-                $values[] = "'$wa_esc'";
-            }
-            if (in_array('alamat', $kolom_users)) {
-                $fields[] = 'alamat';
-                $values[] = "'$alamat_esc'";
-            }
-            if (in_array('pertanyaan_keamanan', $kolom_users) && $pertanyaan !== '') {
-                $fields[] = 'pertanyaan_keamanan';
-                $values[] = "'" . mysqli_real_escape_string($conn, $pertanyaan) . "'";
-            }
-            if (in_array('jawaban_keamanan', $kolom_users) && $jawaban !== '') {
-                $fields[] = 'jawaban_keamanan';
-                $values[] = "'" . mysqli_real_escape_string($conn, strtolower($jawaban)) . "'";
-            }
-
-            $sql = "INSERT INTO users (" . implode(', ', $fields) . ") VALUES (" . implode(', ', $values) . ")";
-            if (mysqli_query($conn, $sql)) {
+            if (mysqli_stmt_execute($stmt_ins)) {
+                mysqli_stmt_close($stmt_ins);
                 $_SESSION['flash_register'] = "Pendaftaran berhasil! Silakan masuk menggunakan akun Anda.";
                 header("Location: login.php");
                 exit;
             } else {
-                $error = "Gagal mendaftarkan akun: " . mysqli_error($conn);
+                mysqli_stmt_close($stmt_ins);
+                $error = "Gagal mendaftarkan akun. Silakan coba lagi.";
             }
         }
     }
 }
-
-include 'includes/header.php';
-include 'includes/navbar.php';
 ?>
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Daftar Akun - Njam-njam Kitchen</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="<?php echo BASE_URL; ?>/assets/css/auth.css?v=1">
+</head>
+<body class="auth-page">
+    <div class="auth-backdrop"></div>
 
-<div class="auth-wrapper" style="max-width: 480px;">
-    <div class="card">
-        <h1 class="auth-title">Buat Akun Pelanggan</h1>
-        <p class="auth-subtitle">Daftar untuk mulai memesan katering di Njam-njam Kitchen.</p>
+    <div class="auth-modal modal-wide">
+        <div class="auth-brand">
+            <span class="brand-pill">🍲 Njam-njam Kitchen</span>
+            <h1 class="auth-title">Buat Akun Pelanggan</h1>
+            <p class="auth-subtitle">Daftar untuk mulai memesan paket katering acara Anda.</p>
+        </div>
 
         <?php if ($error !== ''): ?>
-            <div class="alert alert-error">⚠️ <?php echo htmlspecialchars($error); ?></div>
+            <div class="auth-alert error">⚠️ <?php echo htmlspecialchars($error); ?></div>
         <?php endif; ?>
 
         <form method="POST" action="register.php">
+            <?php echo csrfField(); ?>
+
             <div class="form-group">
                 <label class="form-label">Nama Lengkap</label>
                 <input type="text" name="nama_lengkap" class="form-control" required placeholder="Masukkan nama lengkap" value="<?php echo htmlspecialchars($_POST['nama_lengkap'] ?? ''); ?>">
@@ -109,42 +105,39 @@ include 'includes/navbar.php';
 
             <div class="form-group">
                 <label class="form-label">Alamat Pengiriman</label>
-                <textarea name="alamat" class="form-control" rows="2" placeholder="Masukkan alamat lengkap pengiriman..."><?php echo htmlspecialchars($_POST['alamat'] ?? ''); ?></textarea>
+                <textarea name="alamat" class="form-control" rows="2" required placeholder="Masukkan alamat lengkap pengiriman..."><?php echo htmlspecialchars($_POST['alamat'] ?? ''); ?></textarea>
             </div>
 
             <div class="form-group">
-                <label class="form-label">Password</label>
-                <input type="password" name="password" class="form-control" required placeholder="Buat password">
+                <label class="form-label">Password (Minimal 6 karakter)</label>
+                <input type="password" name="password" class="form-control" required minlength="6" placeholder="Buat password">
             </div>
 
             <div class="form-group">
                 <label class="form-label">Konfirmasi Password</label>
-                <input type="password" name="konfirmasi_password" class="form-control" required placeholder="Ulangi password">
+                <input type="password" name="konfirmasi_password" class="form-control" required minlength="6" placeholder="Ulangi password">
             </div>
 
-            <?php if (in_array('pertanyaan_keamanan', $kolom_users)): ?>
-                <div class="form-group">
-                    <label class="form-label">Pertanyaan Keamanan (Untuk Lupa Password)</label>
-                    <select name="pertanyaan_keamanan" class="form-control">
-                        <option value="Apa makanan favorit Anda?">Apa makanan favorit Anda?</option>
-                        <option value="Di kota mana Anda lahir?">Di kota mana Anda lahir?</option>
-                        <option value="Siapa nama hewan peliharaan pertama Anda?">Siapa nama hewan peliharaan pertama Anda?</option>
-                    </select>
-                </div>
+            <div class="form-group">
+                <label class="form-label">Pertanyaan Keamanan (Untuk Lupa Password)</label>
+                <select name="pertanyaan_keamanan" class="form-control" required>
+                    <option value="Apa makanan favorit Anda?">Apa makanan favorit Anda?</option>
+                    <option value="Di kota mana Anda lahir?">Di kota mana Anda lahir?</option>
+                    <option value="Siapa nama hewan peliharaan pertama Anda?">Siapa nama hewan peliharaan pertama Anda?</option>
+                </select>
+            </div>
 
-                <div class="form-group">
-                    <label class="form-label">Jawaban Keamanan</label>
-                    <input type="text" name="jawaban_keamanan" class="form-control" placeholder="Jawaban Anda">
-                </div>
-            <?php endif; ?>
+            <div class="form-group">
+                <label class="form-label">Jawaban Keamanan</label>
+                <input type="text" name="jawaban_keamanan" class="form-control" required placeholder="Jawaban Anda">
+            </div>
 
-            <button type="submit" class="btn btn-primary btn-block" style="margin-top: 8px;">Daftar Sekarang</button>
+            <button type="submit" class="btn-auth-primary">Daftar Sekarang →</button>
         </form>
 
-        <p class="text-center" style="margin-top: 18px; font-size: 0.9rem; color: #6B6560;">
-            Sudah punya akun? <a href="login.php" style="color: #D95D39; font-weight: 700; text-decoration: none;">Masuk di sini</a>
-        </p>
+        <div class="auth-footer">
+            Sudah punya akun? <a href="login.php">Masuk di sini</a>
+        </div>
     </div>
-</div>
-
-<?php include 'includes/footer.php'; ?>
+</body>
+</html>

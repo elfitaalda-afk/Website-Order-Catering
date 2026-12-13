@@ -8,8 +8,9 @@ CREATE TABLE users (
     email VARCHAR(100) NOT NULL UNIQUE,
     password VARCHAR(255) NOT NULL,
     no_whatsapp VARCHAR(20),
+    alamat TEXT,
     pertanyaan_keamanan VARCHAR(150) COMMENT 'Untuk fitur Lupa Password',
-    jawaban_keamanan VARCHAR(100),
+    jawaban_keamanan VARCHAR(255),
     role ENUM('pelanggan', 'admin') DEFAULT 'pelanggan'
 ) ENGINE=InnoDB;
 
@@ -57,7 +58,7 @@ CREATE TABLE pesanan (
     catatan_acara TEXT,
     diskon_voucher INT DEFAULT 0,
     total_bayar INT NOT NULL,
-    status_pesanan ENUM('Menunggu Bayar', 'Diproses', 'Dikirim', 'Selesai', 'Dibatalkan') DEFAULT 'Menunggu Bayar',
+    status_pesanan ENUM('Menunggu Bayar', 'Menunggu Konfirmasi', 'Diproses', 'Dikirim', 'Selesai', 'Dibatalkan') DEFAULT 'Menunggu Bayar',
     alasan_batal TEXT COMMENT 'Diisi jika pesanan dibatalkan sebelum diproses',
     FOREIGN KEY (id_user) REFERENCES users(id_user) ON DELETE CASCADE
 ) ENGINE=InnoDB;
@@ -82,7 +83,7 @@ CREATE TABLE pembayaran (
     jumlah_bayar INT NOT NULL,
     bukti_transfer VARCHAR(255),
     tanggal_bayar DATETIME,
-    status_verifikasi ENUM('Menunggu', 'Valid', 'Ditolak') DEFAULT 'Menunggu',
+    status_verifikasi ENUM('Menunggu', 'Menunggu Verifikasi', 'Valid', 'Ditolak') DEFAULT 'Menunggu',
     FOREIGN KEY (id_pesanan) REFERENCES pesanan(id_pesanan) ON DELETE CASCADE
 ) ENGINE=InnoDB;
 
@@ -101,19 +102,13 @@ CREATE TABLE ulasan (
     FOREIGN KEY (id_user) REFERENCES users(id_user) ON DELETE CASCADE
 ) ENGINE=InnoDB;
 
--- ==========================================================
--- DATA AWAL (Agar Admin, Profil Toko, & Katalog Langsung Siap)
--- ==========================================================
+-- Data Awal
+INSERT INTO users (nama_lengkap, email, password, no_whatsapp, alamat, pertanyaan_keamanan, jawaban_keamanan, role) VALUES
+('Admin Njam Njam', 'admin@njamnjam.com', '$2y$10$92IXUNpkjO0rOQ5byMi.Ye4oKoEa3Ro9llC/.og/at2.uheWG/igi', '081234567890', 'Jl. Prof. Dr. Hamka No. 45, Air Tawar, Padang', 'Apa nama katering ini?', 'njam njam kitchen', 'admin');
 
--- Akun Admin Default (Email: admin@njamnjam.com | Password: password)
-INSERT INTO users (nama_lengkap, email, password, no_whatsapp, pertanyaan_keamanan, jawaban_keamanan, role) VALUES
-('Admin Njam Njam', 'admin@njamnjam.com', '$2y$10$92IXUNpkjO0rOQ5byMi.Ye4oKoEa3Ro9llC/.og/at2.uheWG/igi', '081234567890', 'Apa nama katering ini?', 'njam njam kitchen', 'admin');
-
--- Profil Toko Default
 INSERT INTO profil_toko (id_admin, nama_toko, deskripsi_profil, alamat_lengkap, link_google_maps, jadwal_buka, minimal_hari_pesan, kuota_porsi_harian, batas_jam_bayar, status_toko) VALUES
 (1, 'Njam Njam Kitchen', 'Layanan katering rumahan higienis dan lezat untuk acara syukuran, rapat kantor, ulang tahun, hingga kumpul keluarga besar.', 'Jl. Prof. Dr. Hamka No. 45, Air Tawar, Padang', 'https://maps.google.com', 'Senin - Minggu (07.00 - 20.00 WIB)', 1, 100, 2, 'Buka');
 
--- Contoh Data Menu Awal
 INSERT INTO menu (id_toko, nama_menu, kategori, deskripsi, minimal_porsi, harga_satuan, foto_menu, status_menu) VALUES
 (1, 'Paket Nasi Kotak Ayam Bakar Madu', 'Nasi Kotak', 'Nasi putih pulen, ayam bakar madu ukuran besar, sambal terasi, lalapan segar, tempe orek, dan kerupuk.', 10, 25000, '', 'Tersedia'),
 (1, 'Paket Prasmanan Nusantara Hemat', 'Prasmanan', 'Menu lengkap prasmanan: Nasi putih, rendang daging/ayam gulai, capcay sayur, perkedel kentang, kerupuk, dan buah potong.', 25, 38000, '', 'Tersedia'),

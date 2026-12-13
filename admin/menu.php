@@ -1,5 +1,7 @@
 <?php
-require_once '../config/koneksi.php';
+require_once __DIR__ . '/../config/koneksi.php';
+require_once __DIR__ . '/../config/fungsi.php';
+/** @var mysqli $conn */
 
 if (!isset($_SESSION['id_user']) || ($_SESSION['role'] ?? '') !== 'admin') {
     header("Location: ../login.php");
@@ -276,49 +278,7 @@ if ($data_edit && $col_img !== '' && !empty($data_edit[$col_img])) {
 </head>
 <body>
     <div class="admin-wrapper">
-        <aside class="admin-sidebar">
-            <div>
-                <div class="sidebar-brand">
-                    <div class="brand-badge">🍲</div>
-                    <div class="brand-text">
-                        <strong>Njam Njam</strong>
-                        <span>Panel Admin Dapur</span>
-                    </div>
-                </div>
-
-                <nav class="admin-nav">
-                    <a href="dashboard.php" class="admin-nav-link">
-                        <span>📊</span>
-                        <span>Dashboard</span>
-                    </a>
-                    <a href="pesanan.php" class="admin-nav-link">
-                        <span>🛍️</span>
-                        <span>Pesanan Masuk</span>
-                    </a>
-                    <a href="menu.php" class="admin-nav-link active">
-                        <span>🍱</span>
-                        <span>Kelola Menu</span>
-                    </a>
-                    <a href="pesanan.php?filter=jadwal" class="admin-nav-link">
-                        <span>📅</span>
-                        <span>Jadwal Produksi &amp; Kirim</span>
-                    </a>
-                    <a href="pelanggan.php" class="admin-nav-link">
-                        <span>👥</span>
-                        <span>Data Pelanggan</span>
-                    </a>
-                    <a href="laporan.php" class="admin-nav-link">
-                        <span>💰</span>
-                        <span>Laporan Keuangan</span>
-                    </a>
-                </nav>
-            </div>
-
-            <a href="../logout.php" class="btn-admin-logout">
-                <span>🚪</span>
-                <span>Keluar</span>
-            </a>
-        </aside>
+        <?php include __DIR__ . '/../includes/admin_sidebar.php'; ?>
 
         <main class="admin-main">
             <div class="page-topbar">

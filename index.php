@@ -1,107 +1,90 @@
 <?php
-require_once 'config/koneksi.php';
-require_once 'config/fungsi.php';
+require_once __DIR__ . '/config/koneksi.php';
+require_once __DIR__ . '/config/fungsi.php';
+/** @var mysqli $conn */
+require_once 'includes/cek_akses.php';
 
-if (!isset($_SESSION['id_user'])) {
-    header("Location: " . BASE_URL . "/login.php");
-    exit;
-}
-
-if (isset($_SESSION['role']) && $_SESSION['role'] === 'admin') {
-    header("Location: " . BASE_URL . "/admin/dashboard.php");
-    exit;
-}
+wajibPelanggan();
 
 if (!isset($_SESSION['keranjang']) || !is_array($_SESSION['keranjang'])) {
     $_SESSION['keranjang'] = [];
 }
 
+$toko = getProfilToko($conn);
+$toko_buka = (($toko['status_toko'] ?? 'Buka') === 'Buka');
 $pesan_notif = '';
+$pesan_error = '';
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['tambah_keranjang'])) {
-    $id_menu      = (int) $_POST['id_menu'];
-    $jumlah_porsi = max(1, (int) $_POST['jumlah_porsi']);
+    wajibCsrf();
+    if (!$toko_buka) {
+        $pesan_error = "Maaf, dapur sedang tutup sementara sehingga belum menerima pesanan baru.";
+    } else {
+        $id_menu      = (int) ($_POST['id_menu'] ?? 0);
+        $jumlah_porsi = max(1, (int) ($_POST['jumlah_porsi'] ?? 1));
 
-    $q_menu = mysqli_query($conn, "SELECT * FROM menu WHERE id_menu = $id_menu AND status_menu = 'Tersedia' LIMIT 1");
-    $data_menu = mysqli_fetch_assoc($q_menu);
+        $stmt_m = mysqli_prepare($conn, "SELECT id_menu, nama_menu, minimal_porsi FROM menu WHERE id_menu = ? AND status_menu = 'Tersedia' LIMIT 1");
+        mysqli_stmt_bind_param($stmt_m, "i", $id_menu);
+        mysqli_stmt_execute($stmt_m);
+        $res_m = mysqli_stmt_get_result($stmt_m);
+        $data_menu = mysqli_fetch_assoc($res_m);
+        mysqli_stmt_close($stmt_m);
 
-    if ($data_menu) {
-        $min_porsi = max(1, (int) $data_menu['minimal_porsi']);
-        $qty_tambah = max($jumlah_porsi, $min_porsi);
+        if ($data_menu) {
+            $min_porsi  = max(1, (int) $data_menu['minimal_porsi']);
+            $qty_tambah = max($jumlah_porsi, $min_porsi);
 
-        if (isset($_SESSION['keranjang'][$id_menu])) {
-            if (is_array($_SESSION['keranjang'][$id_menu])) {
-                $_SESSION['keranjang'][$id_menu]['jumlah'] += $qty_tambah;
-                $_SESSION['keranjang'][$id_menu]['qty'] = $_SESSION['keranjang'][$id_menu]['jumlah'];
-            } else {
-                $_SESSION['keranjang'][$id_menu] = (int) $_SESSION['keranjang'][$id_menu] + $qty_tambah;
-            }
-        } else {
-            $_SESSION['keranjang'][$id_menu] = $qty_tambah;
+            $_SESSION['keranjang'][$id_menu] = (int) ($_SESSION['keranjang'][$id_menu] ?? 0) + $qty_tambah;
+            $pesan_notif = $data_menu['nama_menu'] . " (" . $qty_tambah . " porsi) berhasil masuk ke keranjang!";
         }
-
-        $pesan_notif = $data_menu['nama_menu'] . " (" . $qty_tambah . " porsi) berhasil masuk ke keranjang!";
     }
 }
 
 $id_user = (int) $_SESSION['id_user'];
-$nama_pelanggan = !empty($_SESSION['nama_lengkap']) ? $_SESSION['nama_lengkap'] : 'Pelanggan';
-$alamat_kirim = 'Jl. Prof. Dr. Hamka, Padang';
+$nama_pelanggan = $_SESSION['nama_lengkap'] ?? 'Pelanggan';
+$alamat_kirim = 'Belum diatur (atur di Profil Saya)';
 
-$query_user = mysqli_query($conn, "SELECT * FROM users WHERE id_user = $id_user LIMIT 1");
-if ($query_user && mysqli_num_rows($query_user) > 0) {
-    $data_user = mysqli_fetch_assoc($query_user);
-    if (!empty($data_user['nama_lengkap'])) {
-        $nama_pelanggan = $data_user['nama_lengkap'];
-    }
-    if (!empty($data_user['alamat'])) {
-        $alamat_kirim = $data_user['alamat'];
-    }
+$stmt_u = mysqli_prepare($conn, "SELECT nama_lengkap, alamat FROM users WHERE id_user = ? LIMIT 1");
+mysqli_stmt_bind_param($stmt_u, "i", $id_user);
+mysqli_stmt_execute($stmt_u);
+$res_u = mysqli_stmt_get_result($stmt_u);
+if ($data_user = mysqli_fetch_assoc($res_u)) {
+    if (!empty($data_user['nama_lengkap'])) $nama_pelanggan = $data_user['nama_lengkap'];
+    if (!empty($data_user['alamat']))       $alamat_kirim   = $data_user['alamat'];
 }
+mysqli_stmt_close($stmt_u);
 
-$toko = getProfilToko($conn);
-$nama_toko   = !empty($toko['nama_toko']) ? $toko['nama_toko'] : 'Njam Njam Kitchen';
-$min_hari    = (int) ($toko['minimal_hari_pesan'] ?? 1);
-$kuota_hari  = (int) ($toko['kuota_porsi_harian'] ?? 100);
-$no_wa       = '6281234567890';
+$nama_toko  = !empty($toko['nama_toko']) ? $toko['nama_toko'] : 'Njam Njam Kitchen';
+$min_hari   = (int) ($toko['minimal_hari_pesan'] ?? 1);
+$kuota_hari = (int) ($toko['kuota_porsi_harian'] ?? 100);
+$no_wa      = '6281234567890';
 
 $q_admin = mysqli_query($conn, "SELECT no_whatsapp FROM users WHERE role = 'admin' LIMIT 1");
-if ($q_admin && mysqli_num_rows($q_admin) > 0) {
-    $adm = mysqli_fetch_assoc($q_admin);
-    if (!empty($adm['no_whatsapp'])) {
-        $wa_bersih = preg_replace('/[^0-9]/', '', $adm['no_whatsapp']);
-        if (strpos($wa_bersih, '0') === 0) {
-            $wa_bersih = '62' . substr($wa_bersih, 1);
-        }
-        if (!empty($wa_bersih)) {
-            $no_wa = $wa_bersih;
-        }
-    }
+if ($q_admin && $adm = mysqli_fetch_assoc($q_admin)) {
+    $wa_bersih = preg_replace('/[^0-9]/', '', $adm['no_whatsapp'] ?? '');
+    if (strpos($wa_bersih, '0') === 0) $wa_bersih = '62' . substr($wa_bersih, 1);
+    if ($wa_bersih !== '') $no_wa = $wa_bersih;
 }
 
 $daftar_menu = [];
 $query_menu = mysqli_query($conn, "SELECT * FROM menu WHERE status_menu = 'Tersedia' ORDER BY id_menu ASC");
-if ($query_menu && mysqli_num_rows($query_menu) > 0) {
+if ($query_menu) {
     while ($row = mysqli_fetch_assoc($query_menu)) {
         $kat = $row['kategori'] ?? 'Paket Katering';
         $ikon = '🍱';
-        if (stripos($kat, 'prasmanan') !== false) {
-            $ikon = '🍲';
-        } elseif (stripos($kat, 'healthy') !== false) {
-            $ikon = '🥗';
-        } elseif (stripos($kat, 'snack') !== false) {
-            $ikon = '🧁';
-        }
+        if (stripos($kat, 'prasmanan') !== false) $ikon = '🍲';
+        elseif (stripos($kat, 'healthy') !== false) $ikon = '🥗';
+        elseif (stripos($kat, 'snack') !== false) $ikon = '🧁';
 
         $daftar_menu[] = [
             'id_menu'   => (int) $row['id_menu'],
             'nama_menu' => $row['nama_menu'],
             'kategori'  => $kat,
             'deskripsi' => $row['deskripsi'] ?? '',
-            'harga'     => (int) ($row['harga_satuan'] ?? $row['harga'] ?? 0),
-            'min_porsi' => max(1, (int) ($row['minimal_porsi'] ?? 1)),
+            'harga'     => (int) $row['harga_satuan'],
+            'min_porsi' => max(1, (int) $row['minimal_porsi']),
             'ikon'      => $ikon,
-            'gambar'    => $row['foto_menu'] ?? ($row['gambar'] ?? '')
+            'gambar'    => $row['foto_menu'] ?? ''
         ];
     }
 }
@@ -119,11 +102,19 @@ include 'includes/header.php';
 include 'includes/navbar.php';
 ?>
 
-<?php if (!empty($pesan_notif)): ?>
+<?php if ($pesan_notif !== ''): ?>
     <div class="toast-alert" id="toastAlert">
         <span>✅ <?php echo htmlspecialchars($pesan_notif); ?></span>
         <a href="<?php echo BASE_URL; ?>/pelanggan/keranjang.php" class="toast-link">Lihat Keranjang →</a>
     </div>
+<?php endif; ?>
+
+<?php if ($pesan_error !== ''): ?>
+    <div class="alert alert-error">⚠️ <?php echo htmlspecialchars($pesan_error); ?></div>
+<?php endif; ?>
+
+<?php if (!$toko_buka): ?>
+    <div class="alert alert-error">🔴 <strong>Dapur Tutup Sementara:</strong> Mohon maaf, saat ini Njam Njam Kitchen sedang tidak menerima pesanan baru.</div>
 <?php endif; ?>
 
 <header class="top-header">
@@ -164,16 +155,10 @@ include 'includes/navbar.php';
     <?php foreach ($daftar_menu as $menu): ?>
         <?php
             $kat_lower = strtolower(trim($menu['kategori']));
-            $is_prasmanan = strpos($kat_lower, 'prasmanan') !== false;
-            $teks_harga = ($is_prasmanan ? 'Mulai ' : '') . formatHargaK($menu['harga']);
-            $url_foto_menu = '';
-            if (!empty($menu['gambar'])) {
-                if (file_exists('uploads/menu/' . $menu['gambar'])) {
-                    $url_foto_menu = BASE_URL . '/uploads/menu/' . $menu['gambar'];
-                } elseif (file_exists('assets/img/' . $menu['gambar'])) {
-                    $url_foto_menu = BASE_URL . '/assets/img/' . $menu['gambar'];
-                }
-            }
+            $teks_harga = (strpos($kat_lower, 'prasmanan') !== false ? 'Mulai ' : '') . formatHargaK($menu['harga']);
+            $url_foto_menu = (!empty($menu['gambar']) && file_exists('uploads/menu/' . basename($menu['gambar'])))
+                ? BASE_URL . '/uploads/menu/' . basename($menu['gambar'])
+                : '';
         ?>
         <article class="menu-card"
                  data-nama="<?php echo htmlspecialchars(strtolower($menu['nama_menu'] . ' ' . $menu['deskripsi'])); ?>"
@@ -193,15 +178,16 @@ include 'includes/navbar.php';
                     <p class="menu-desc"><?php echo htmlspecialchars($menu['deskripsi']); ?></p>
                 <?php endif; ?>
                 <div class="menu-meta-row">
-                    <span class="menu-min">Min. <?php echo (int) $menu['min_porsi']; ?> porsi</span>
+                    <span class="menu-min">Min. <?php echo $menu['min_porsi']; ?> porsi</span>
                     <span class="menu-price"><?php echo htmlspecialchars($teks_harga); ?></span>
                 </div>
 
                 <form method="POST" action="" class="menu-form">
-                    <input type="hidden" name="id_menu" value="<?php echo (int) $menu['id_menu']; ?>">
+                    <?php echo csrfField(); ?>
+                    <input type="hidden" name="id_menu" value="<?php echo $menu['id_menu']; ?>">
                     <div class="qty-add-group">
-                        <input type="number" name="jumlah_porsi" class="qty-input" min="<?php echo (int) $menu['min_porsi']; ?>" value="<?php echo (int) $menu['min_porsi']; ?>" title="Jumlah Porsi" required>
-                        <button type="submit" name="tambah_keranjang" class="btn-add-cart">
+                        <input type="number" name="jumlah_porsi" class="qty-input" min="<?php echo $menu['min_porsi']; ?>" value="<?php echo $menu['min_porsi']; ?>" title="Jumlah Porsi" <?php echo !$toko_buka ? 'disabled' : 'required'; ?>>
+                        <button type="submit" name="tambah_keranjang" class="btn-add-cart" <?php echo !$toko_buka ? 'disabled style="opacity:0.5;cursor:not-allowed;"' : ''; ?>>
                             <span>+</span> Keranjang
                         </button>
                     </div>
@@ -220,7 +206,7 @@ include 'includes/navbar.php';
         <div class="info-icon-circle">👩‍🍳</div>
         <div>
             <p class="info-title">Butuh Paket Khusus Acara?</p>
-            <p class="info-sub" style="margin-bottom: 0;">Jika ad akendala silahkan hubungi admin Njam-Njam Kitchen</p>
+            <p class="info-sub" style="margin-bottom: 0;">Jika ada kendala silahkan hubungi admin Njam-Njam Kitchen</p>
         </div>
     </div>
     <a href="<?php echo htmlspecialchars($link_wa); ?>" target="_blank" rel="noopener" class="btn-wa">
@@ -257,7 +243,6 @@ include 'includes/navbar.php';
     }
 
     inputCariMenu.addEventListener('input', filterMenu);
-
     categoryPills.forEach(pill => {
         pill.addEventListener('click', () => {
             categoryPills.forEach(btn => btn.classList.remove('active'));

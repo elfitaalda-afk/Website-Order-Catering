@@ -708,34 +708,37 @@ body {
     font-size: 0.94rem;
 }
 
-@media (max-width: 960px) {
-    .menu-grid {
-        grid-template-columns: repeat(2, minmax(0, 1fr));
+/* === PISAHKAN SCROLL SIDEBAR PELANGGAN & KATALOG MENU === */
+@media (min-width: 901px) {
+    body > aside,
+    body > nav,
+    .sidebar {
+        position: fixed !important;
+        top: 0;
+        left: 0;
+        width: 260px;
+        height: 100vh;
+        overflow-y: auto;
+        z-index: 100;
     }
 
-    .profile-grid {
-        grid-template-columns: 1fr;
+    body {
+        padding-left: 284px !important;
+        padding-right: 24px;
     }
 }
 
-@media (max-width: 720px) {
-    .app-frame {
-        flex-direction: column;
-    }
-
+@media (max-width: 900px) {
+    body > aside,
+    body > nav,
     .sidebar {
+        position: static !important;
         width: 100%;
-        border-right: none;
-        border-bottom: 1px solid var(--border);
+        height: auto;
     }
 
-    .search-address-box {
-        align-items: flex-start;
-        width: 100%;
-        min-width: unset;
-    }
-
-    .menu-grid {
-        grid-template-columns: 1fr;
+    body {
+        padding-left: 16px !important;
+        padding-right: 16px;
     }
 }

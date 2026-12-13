@@ -1,40 +1,33 @@
 <?php
-require_once '../config/koneksi.php';
+// === FILE: admin/laporan.php ===
+require_once __DIR__ . '/../config/koneksi.php';
+require_once __DIR__ . '/../config/fungsi.php';
+require_once __DIR__ . '/../includes/cek_akses.php';
+/** @var mysqli $conn */
 
-if (!isset($_SESSION['id_user']) || ($_SESSION['role'] ?? '') !== 'admin') {
-    header("Location: ../login.php");
-    exit;
-}
-
-$kolom_pesanan = [];
-try {
-    $res_kp = mysqli_query($conn, "SHOW COLUMNS FROM pesanan");
-    if ($res_kp) {
-        while ($c = mysqli_fetch_assoc($res_kp)) {
-            $kolom_pesanan[] = $c['Field'];
-        }
-    }
-} catch (Throwable $e) {
-}
-
-$col_total  = in_array('total_harga', $kolom_pesanan) ? 'total_harga' : (in_array('total_bayar', $kolom_pesanan) ? 'total_bayar' : 'total');
-$col_status = in_array('status_pesanan', $kolom_pesanan) ? 'status_pesanan' : 'status';
-$col_tgl    = in_array('created_at', $kolom_pesanan) ? 'created_at' : (in_array('tanggal_pesan', $kolom_pesanan) ? 'tanggal_pesan' : 'tgl_pesan');
+wajibAdmin();
 
 $tanggal_pilih = $_GET['tanggal'] ?? date('Y-m-d');
-$tanggal_esc = mysqli_real_escape_string($conn, $tanggal_pilih);
+if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $tanggal_pilih)) {
+    $tanggal_pilih = date('Y-m-d');
+}
 
 $transaksi_harian = [];
 $total_pendapatan_hari = 0;
 
-$q_lap = mysqli_query($conn, "SELECT p.*, u.nama_lengkap FROM pesanan p LEFT JOIN users u ON p.id_user = u.id_user WHERE DATE(p.$col_tgl) = '$tanggal_esc' AND p.$col_status != 'Dibatalkan' ORDER BY p.id_pesanan DESC");
-if ($q_lap) {
-    while ($row = mysqli_fetch_assoc($q_lap)) {
-        $nominal = (float) ($row[$col_total] ?? 0);
-        $total_pendapatan_hari += $nominal;
-        $transaksi_harian[] = $row;
-    }
+$stmt = mysqli_prepare($conn, "SELECT p.no_nota, p.total_bayar, p.status_pesanan, u.nama_lengkap
+        FROM pesanan p
+        LEFT JOIN users u ON p.id_user = u.id_user
+        WHERE DATE(p.tanggal_pesan) = ? AND p.status_pesanan != 'Dibatalkan'
+        ORDER BY p.id_pesanan DESC");
+mysqli_stmt_bind_param($stmt, "s", $tanggal_pilih);
+mysqli_stmt_execute($stmt);
+$res = mysqli_stmt_get_result($stmt);
+while ($row = mysqli_fetch_assoc($res)) {
+    $total_pendapatan_hari += (int) $row['total_bayar'];
+    $transaksi_harian[] = $row;
 }
+mysqli_stmt_close($stmt);
 ?>
 <!DOCTYPE html>
 <html lang="id">
@@ -49,55 +42,13 @@ if ($q_lap) {
 </head>
 <body>
     <div class="admin-wrapper">
-        <aside class="admin-sidebar">
-            <div>
-                <div class="sidebar-brand">
-                    <div class="brand-badge">🍲</div>
-                    <div class="brand-text">
-                        <strong>Njam Njam</strong>
-                        <span>Panel Admin Dapur</span>
-                    </div>
-                </div>
-
-                <nav class="admin-nav">
-                    <a href="dashboard.php" class="admin-nav-link">
-                        <span>📊</span>
-                        <span>Dashboard</span>
-                    </a>
-                    <a href="pesanan.php" class="admin-nav-link">
-                        <span>🛍️</span>
-                        <span>Pesanan Masuk</span>
-                    </a>
-                    <a href="menu.php" class="admin-nav-link">
-                        <span>🍱</span>
-                        <span>Kelola Menu</span>
-                    </a>
-                    <a href="pesanan.php?filter=jadwal" class="admin-nav-link">
-                        <span>📅</span>
-                        <span>Jadwal Produksi & Kirim</span>
-                    </a>
-                    <a href="pelanggan.php" class="admin-nav-link">
-                        <span>👥</span>
-                        <span>Data Pelanggan</span>
-                    </a>
-                    <a href="laporan.php" class="admin-nav-link active">
-                        <span>💰</span>
-                        <span>Laporan Keuangan</span>
-                    </a>
-                </nav>
-            </div>
-
-            <a href="../logout.php" class="btn-admin-logout">
-                <span>🚪</span>
-                <span>Keluar</span>
-            </a>
-        </aside>
+        <?php include '../includes/admin_sidebar.php'; ?>
 
         <main class="admin-main">
             <div class="page-topbar">
                 <div>
                     <h1>Laporan Keuangan Harian</h1>
-                    <p>Total penghasilan berdasarkan seluruh pendapatan katering pada tanggal dipilih.</p>
+                    <p>Total penghasilan katering pada tanggal dipilih.</p>
                 </div>
 
                 <form method="GET" action="laporan.php" style="display:flex; gap:8px; align-items:center;">
@@ -110,8 +61,8 @@ if ($q_lap) {
                 <div class="summary-card">
                     <div class="summary-icon-box sage">💵</div>
                     <div>
-                        <div class="summary-title">Total Pendapatan (<?php echo date('d M Y', strtotime($tanggal_pilih)); ?>)</div>
-                        <div class="summary-value">Rp <?php echo number_format($total_pendapatan_hari, 0, ',', '.'); ?></div>
+                        <div class="summary-title">Total Pendapatan (<?php echo formatTanggalIndo($tanggal_pilih); ?>)</div>
+                        <div class="summary-value"><?php echo formatRupiah($total_pendapatan_hari); ?></div>
                     </div>
                 </div>
 
@@ -126,7 +77,7 @@ if ($q_lap) {
 
             <div class="card">
                 <div class="card-header">
-                    <span>Rincian Pendapatan Tanggal <?php echo date('d M Y', strtotime($tanggal_pilih)); ?></span>
+                    <span>Rincian Pendapatan Tanggal <?php echo formatTanggalIndo($tanggal_pilih); ?></span>
                 </div>
 
                 <div class="table-wrap">
@@ -143,18 +94,17 @@ if ($q_lap) {
                         <tbody>
                             <?php if (!empty($transaksi_harian)): ?>
                                 <?php $no = 1; foreach ($transaksi_harian as $t): ?>
-                                    <?php $kode = $t['kode_pesanan'] ?? ('ORD-' . str_pad((int) $t['id_pesanan'], 4, '0', STR_PAD_LEFT)); ?>
                                     <tr>
                                         <td><?php echo $no++; ?></td>
-                                        <td><strong><?php echo htmlspecialchars($kode); ?></strong></td>
+                                        <td><strong><?php echo htmlspecialchars($t['no_nota']); ?></strong></td>
                                         <td><?php echo htmlspecialchars($t['nama_lengkap'] ?? 'Pelanggan'); ?></td>
-                                        <td><span class="badge-status badge-sage"><?php echo htmlspecialchars($t[$col_status] ?? '-'); ?></span></td>
-                                        <td><strong>Rp <?php echo number_format((float) ($t[$col_total] ?? 0), 0, ',', '.'); ?></strong></td>
+                                        <td><span class="badge-status badge-sage"><?php echo htmlspecialchars($t['status_pesanan']); ?></span></td>
+                                        <td><strong><?php echo formatRupiah($t['total_bayar']); ?></strong></td>
                                     </tr>
                                 <?php endforeach; ?>
                             <?php else: ?>
                                 <tr>
-                                    <td colspan="5" style="text-align:center; color:#6B6560;">Belum ada pendapatan masuk pada tanggal <?php echo date('d M Y', strtotime($tanggal_pilih)); ?>.</td>
+                                    <td colspan="5" style="text-align:center; color:#6B6560;">Belum ada pendapatan masuk pada tanggal <?php echo formatTanggalIndo($tanggal_pilih); ?>.</td>
                                 </tr>
                             <?php endif; ?>
                         </tbody>

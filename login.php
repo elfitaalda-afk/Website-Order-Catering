@@ -1,96 +1,118 @@
 <?php
-require_once 'config/koneksi.php';
-if (file_exists('config/fungsi.php')) {
-    require_once 'config/fungsi.php';
-}
+require_once __DIR__ . '/config/koneksi.php';
+require_once __DIR__ . '/config/fungsi.php';
+/** @var mysqli $conn */
 
 if (isset($_SESSION['id_user'])) {
-    if (($_SESSION['role'] ?? '') === 'admin') {
-        header("Location: admin/dashboard.php");
-    } else {
-        header("Location: index.php");
-    }
+    header("Location: " . (($_SESSION['role'] ?? '') === 'admin' ? "admin/dashboard.php" : "index.php"));
     exit;
 }
 
-$page_title = "Masuk";
-$error = '';
-$sukses = $_SESSION['flash_register'] ?? '';
-unset($_SESSION['flash_register']);
+$error  = $_SESSION['pesan_error'] ?? '';
+$sukses = $_SESSION['flash_register'] ?? $_SESSION['pesan_sukses'] ?? '';
+unset($_SESSION['pesan_error'], $_SESSION['flash_register'], $_SESSION['pesan_sukses']);
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    wajibCsrf();
     $email    = trim($_POST['email'] ?? '');
     $password = $_POST['password'] ?? '';
 
     if ($email === '' || $password === '') {
         $error = "Email dan password wajib diisi.";
     } else {
-        $email_esc = mysqli_real_escape_string($conn, $email);
-        $query = mysqli_query($conn, "SELECT * FROM users WHERE email = '$email_esc' LIMIT 1");
+        $stmt = mysqli_prepare($conn, "SELECT id_user, nama_lengkap, email, password, role FROM users WHERE email = ? LIMIT 1");
+        mysqli_stmt_bind_param($stmt, "s", $email);
+        mysqli_stmt_execute($stmt);
+        $res = mysqli_stmt_get_result($stmt);
+        $user = mysqli_fetch_assoc($res);
+        mysqli_stmt_close($stmt);
 
-        if ($query && mysqli_num_rows($query) > 0) {
-            $user = mysqli_fetch_assoc($query);
-            $hash = $user['password'] ?? '';
+        if ($user && password_verify($password, $user['password'])) {
+            session_regenerate_id(true);
+            $_SESSION['id_user']      = (int) $user['id_user'];
+            $_SESSION['nama_lengkap'] = $user['nama_lengkap'];
+            $_SESSION['email']        = $user['email'];
+            $_SESSION['role']         = $user['role'];
 
-            if (password_verify($password, $hash) || $password === $hash) {
-                $_SESSION['id_user']      = (int) $user['id_user'];
-                $_SESSION['nama_lengkap'] = $user['nama_lengkap'] ?? 'Pengguna';
-                $_SESSION['email']        = $user['email'];
-                $_SESSION['role']         = $user['role'] ?? 'pelanggan';
-
-                if ($_SESSION['role'] === 'admin') {
-                    header("Location: admin/dashboard.php");
-                } else {
-                    header("Location: index.php");
-                }
-                exit;
-            } else {
-                $error = "Password yang Anda masukkan salah.";
-            }
+            header("Location: " . ($user['role'] === 'admin' ? "admin/dashboard.php" : "index.php"));
+            exit;
         } else {
-            $error = "Email tidak terdaftar.";
+            $error = "Email atau password yang Anda masukkan salah.";
         }
     }
 }
-
-include 'includes/header.php';
-include 'includes/navbar.php';
 ?>
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Masuk - Njam-njam Kitchen</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="<?php echo BASE_URL; ?>/assets/css/auth.css?v=1">
+</head>
+<body class="auth-page">
+    <div class="auth-backdrop"></div>
 
-<div class="auth-wrapper">
-    <div class="card">
-        <h1 class="auth-title">Selamat Datang Kembali</h1>
-        <p class="auth-subtitle">Masuk ke akun Njam-njam Kitchen Anda.</p>
+    <div class="auth-modal">
+        <div class="auth-brand">
+            <span class="brand-pill">🍲 Njam-njam Kitchen</span>
+            <h1 class="auth-title">Selamat Datang Kembali</h1>
+            <p class="auth-subtitle">Masuk untuk memesan katering atau mengelola jadwal dapur Anda.</p>
+        </div>
 
         <?php if ($sukses !== ''): ?>
-            <div class="alert alert-success">✅ <?php echo htmlspecialchars($sukses); ?></div>
+            <div class="auth-alert success">✅ <?php echo htmlspecialchars($sukses); ?></div>
         <?php endif; ?>
 
         <?php if ($error !== ''): ?>
-            <div class="alert alert-error">⚠️ <?php echo htmlspecialchars($error); ?></div>
+            <div class="auth-alert error">⚠️ <?php echo htmlspecialchars($error); ?></div>
         <?php endif; ?>
 
         <form method="POST" action="login.php">
-            <div class="form-group">
-                <label class="form-label">Email</label>
-                <input type="email" name="email" class="form-control" required placeholder="nama@email.com" value="<?php echo htmlspecialchars($_POST['email'] ?? ''); ?>">
-            </div>
+            <?php echo csrfField(); ?>
 
             <div class="form-group">
-                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px;">
-                    <label class="form-label" style="margin-bottom: 0;">Password</label>
-                    <a href="lupa_password.php" style="font-size: 0.82rem; font-weight: 700; color: #D95D39; text-decoration: none;">Lupa Password?</a>
+                <label class="form-label" for="email">Alamat Email</label>
+                <div class="input-wrap">
+                    <span class="input-icon">✉️</span>
+                    <input type="email" id="email" name="email" class="form-control" required placeholder="nama@email.com" value="<?php echo htmlspecialchars($_POST['email'] ?? ''); ?>">
                 </div>
-                <input type="password" name="password" class="form-control" required placeholder="Masukkan password">
             </div>
 
-            <button type="submit" class="btn btn-primary btn-block" style="margin-top: 8px;">Masuk</button>
+            <div class="form-group">
+                <div class="label-row">
+                    <label class="form-label" for="password">Password</label>
+                    <a href="lupa_password.php" class="forgot-link">Lupa Password?</a>
+                </div>
+                <div class="input-wrap">
+                    <span class="input-icon">🔒</span>
+                    <input type="password" id="password" name="password" class="form-control" required placeholder="Masukkan password Anda">
+                    <button type="button" class="toggle-pass" onclick="togglePassword('password', this)" title="Tampilkan/Sembunyikan Password">👁️</button>
+                </div>
+            </div>
+
+            <button type="submit" class="btn-auth-primary">Masuk ke Akun →</button>
         </form>
 
-        <p class="text-center" style="margin-top: 18px; font-size: 0.9rem; color: #6B6560;">
-            Belum punya akun pelanggan? <a href="register.php" style="color: #D95D39; font-weight: 700; text-decoration: none;">Daftar sekarang</a>
-        </p>
+        <div class="auth-footer">
+            Belum punya akun pelanggan? <a href="register.php">Daftar sekarang</a>
+        </div>
     </div>
-</div>
 
-<?php include 'includes/footer.php'; ?>
+    <script>
+        function togglePassword(inputId, btn) {
+            const input = document.getElementById(inputId);
+            if (input.type === 'password') {
+                input.type = 'text';
+                btn.textContent = '🙈';
+            } else {
+                input.type = 'password';
+                btn.textContent = '👁️';
+            }
+        }
+    </script>
+</body>
+</html>
