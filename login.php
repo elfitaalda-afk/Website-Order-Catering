@@ -59,7 +59,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     <div class="auth-modal">
         <div class="auth-brand">
             <span class="brand-pill">🍲 Njam-njam Kitchen</span>
-            <h1 class="auth-title">Selamat Datang Kembali</h1>
+            <h1 class="auth-title">~~Selamat Datang~~</h1>
             <p class="auth-subtitle">Masuk untuk memesan katering atau mengelola jadwal dapur Anda.</p>
         </div>
 
@@ -78,7 +78,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 <label class="form-label" for="email">Alamat Email</label>
                 <div class="input-wrap">
                     <span class="input-icon">✉️</span>
-                    <input type="email" id="email" name="email" class="form-control" required placeholder="nama@email.com" value="<?php echo htmlspecialchars($_POST['email'] ?? ''); ?>">
+                    <input type="email" id="email" name="email" class="form-control" required placeholder="nama@gmail.com" value="<?php echo htmlspecialchars($_POST['email'] ?? ''); ?>">
                 </div>
             </div>
 

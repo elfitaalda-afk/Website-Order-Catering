@@ -76,6 +76,14 @@ if ($query_menu) {
         elseif (stripos($kat, 'healthy') !== false) $ikon = '🥗';
         elseif (stripos($kat, 'snack') !== false) $ikon = '🧁';
 
+        $foto_db = '';
+        foreach (['foto_menu', 'foto', 'gambar', 'gambar_menu', 'image', 'img'] as $kol_foto) {
+            if (!empty($row[$kol_foto])) {
+                $foto_db = (string) $row[$kol_foto];
+                break;
+            }
+        }
+
         $daftar_menu[] = [
             'id_menu'   => (int) $row['id_menu'],
             'nama_menu' => $row['nama_menu'],
@@ -84,9 +92,64 @@ if ($query_menu) {
             'harga'     => (int) $row['harga_satuan'],
             'min_porsi' => max(1, (int) $row['minimal_porsi']),
             'ikon'      => $ikon,
-            'gambar'    => $row['foto_menu'] ?? ''
+            'gambar'    => $foto_db
         ];
     }
+}
+
+function cariUrlFotoMenu($foto_db) {
+    $foto_trim = str_replace('\\', '/', trim((string) $foto_db));
+    if ($foto_trim === '') {
+        return '';
+    }
+
+    if (preg_match('#^https?://#i', $foto_trim)) {
+        return $foto_trim;
+    }
+
+    $path_bersih = ltrim(preg_replace('#^(\.\./|\./)+#', '', $foto_trim), '/');
+    $path_decode = rawurldecode($path_bersih);
+
+    // 1. Cek jika path relatif sudah tersimpan lengkap di database (mis. uploads/menu/foto.jpg)
+    foreach (array_unique([$path_bersih, $path_decode]) as $kandidat_path) {
+        if ($kandidat_path !== '' && strpos($kandidat_path, '..') === false && is_file(__DIR__ . '/' . $kandidat_path)) {
+            return implode('/', array_map('rawurlencode', explode('/', $kandidat_path)));
+        }
+    }
+
+    // 2. Cek beberapa kemungkinan folder penyimpanan foto menu
+    $nama_file = basename($path_bersih);
+    $nama_decode = rawurldecode($nama_file);
+    $kandidat_nama = array_unique([$nama_file, $nama_decode]);
+
+    $daftar_folder = [
+        'uploads/menu/',
+        'uploads/',
+        'assets/uploads/menu/',
+        'assets/uploads/',
+        'assets/img/menu/',
+        'assets/img/',
+        'assets/images/menu/',
+        'assets/images/',
+        'img/menu/',
+        'img/',
+        'images/menu/',
+        'images/',
+        'admin/uploads/menu/',
+        'admin/uploads/',
+        'foto_menu/',
+        'foto/',
+    ];
+
+    foreach ($daftar_folder as $folder) {
+        foreach ($kandidat_nama as $fn) {
+            if ($fn !== '' && $fn !== '.' && $fn !== '..' && is_file(__DIR__ . '/' . $folder . $fn)) {
+                return $folder . rawurlencode($fn);
+            }
+        }
+    }
+
+    return '';
 }
 
 function formatHargaK($angka) {
@@ -156,16 +219,15 @@ include 'includes/navbar.php';
         <?php
             $kat_lower = strtolower(trim($menu['kategori']));
             $teks_harga = (strpos($kat_lower, 'prasmanan') !== false ? 'Mulai ' : '') . formatHargaK($menu['harga']);
-            $url_foto_menu = (!empty($menu['gambar']) && file_exists('uploads/menu/' . basename($menu['gambar'])))
-                ? BASE_URL . '/uploads/menu/' . basename($menu['gambar'])
-                : '';
+            $url_foto_menu = cariUrlFotoMenu($menu['gambar']);
         ?>
         <article class="menu-card"
                  data-nama="<?php echo htmlspecialchars(strtolower($menu['nama_menu'] . ' ' . $menu['deskripsi'])); ?>"
                  data-kategori="<?php echo htmlspecialchars($kat_lower); ?>">
             <div class="menu-visual">
                 <?php if ($url_foto_menu !== ''): ?>
-                    <img src="<?php echo htmlspecialchars($url_foto_menu); ?>" alt="<?php echo htmlspecialchars($menu['nama_menu']); ?>" class="menu-thumb">
+                    <img src="<?php echo htmlspecialchars($url_foto_menu); ?>" alt="<?php echo htmlspecialchars($menu['nama_menu']); ?>" class="menu-thumb" onerror="this.style.display='none'; if(this.nextElementSibling) this.nextElementSibling.style.display='';">
+                    <div class="menu-emoji-art" style="display: none;"><?php echo $menu['ikon']; ?></div>
                 <?php else: ?>
                     <div class="menu-emoji-art"><?php echo $menu['ikon']; ?></div>
                 <?php endif; ?>
